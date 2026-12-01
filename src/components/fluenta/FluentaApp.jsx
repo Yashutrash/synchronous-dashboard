@@ -1,0 +1,1518 @@
+import React, { useState } from 'react';
+import { 
+  Home, 
+  Clock, 
+  Calendar, 
+  BookOpen, 
+  Mail, 
+  Settings, 
+  Search, 
+  Bell, 
+  Sun, 
+  Moon, 
+  Maximize2, 
+  ChevronRight, 
+  Play, 
+  Check, 
+  Plus, 
+  RotateCw,
+  ExternalLink,
+  Users,
+  CheckSquare,
+  Film,
+  Briefcase,
+  TrendingUp,
+  UserCheck,
+  Coffee,
+  X,
+  Trash2,
+  MessageSquare,
+  Star,
+  Edit3
+} from 'lucide-react';
+
+export default function FluentaApp({ 
+  tasks, 
+  onUpdateTaskColumn, 
+  onOpenTaskModal,
+  onDeleteTask,
+  posts, 
+  onOpenPostModal,
+  members,
+  fluentaTheme,
+  toggleFluentaDark,
+  timeOffList,
+  onUpdateTimeOffStatus,
+  onAddLeaveRequest,
+  clients,
+  onOpenClientModal,
+  reels,
+  onDeleteReel,
+  onOpenReelModal,
+  attendance,
+  onToggleAttendance,
+  onOpenMemberModal,
+  onDeleteMember,
+  onOpenChat
+}) {
+  const [activeTab, setActiveTab] = useState('Overview');
+  const isDark = fluentaTheme === 'dark';
+
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [showSearchBar, setShowSearchBar] = useState(false);
+  const [activeDeliverable, setActiveDeliverable] = useState('Intelexa Ai Video Campaign');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [taskColumnFilter, setTaskColumnFilter] = useState('ALL');
+  const [brandFilter, setBrandFilter] = useState('ALL');
+  const [reelCategoryFilter, setReelCategoryFilter] = useState('ALL');
+  const [showLeaveForm, setShowLeaveForm] = useState(false);
+  const [leaveForm, setLeaveForm] = useState({ user: 'VAASU', from: '', to: '', days: 1, reason: '' });
+
+  // Client project execution levels with interactive +10% progress
+  const [clientUnits, setClientUnits] = useState(clients);
+
+  React.useEffect(() => {
+    setClientUnits(clients);
+  }, [clients]);
+
+  const handleIncreaseClientProgress = (id) => {
+    setClientUnits(prev => prev.map(c => {
+      if (c.id === id) {
+        const next = Math.min(100, c.executionLevel + 10);
+        return { ...c, executionLevel: next, status: next === 100 ? 'COMPLETED' : 'ACTIVE' };
+      }
+      return c;
+    }));
+  };
+
+  const handleMarkClientDelivered = (id) => {
+    setClientUnits(prev => prev.map(c => {
+      if (c.id === id) {
+        return { ...c, executionLevel: 100, status: 'DELIVERED' };
+      }
+      return c;
+    }));
+  };
+
+  const navItems = [
+    { id: 'Overview', icon: Home },
+    { id: 'Team', icon: Users },
+    { id: 'Tasks', icon: CheckSquare },
+    { id: 'Post Tracker', icon: Calendar },
+    { id: 'Time Off', icon: Clock },
+    { id: 'Production HQ', icon: Film },
+    { id: 'Brand Sync', icon: Briefcase },
+    { id: 'Attendance', icon: UserCheck },
+  ];
+
+  // Filtering helpers
+  const q = searchQuery.toLowerCase().trim();
+
+  const filteredTasks = tasks.filter(t => {
+    const matchesSearch = !q || 
+      t.title.toLowerCase().includes(q) || 
+      t.assignee.toLowerCase().includes(q) || 
+      t.code.toLowerCase().includes(q) ||
+      (t.adminNotes && t.adminNotes.toLowerCase().includes(q));
+    const matchesCol = taskColumnFilter === 'ALL' || t.column === taskColumnFilter;
+    return matchesSearch && matchesCol;
+  });
+
+  const filteredPosts = posts.filter(p => {
+    const matchesSearch = !q ||
+      p.company.toLowerCase().includes(q) ||
+      p.title.toLowerCase().includes(q) ||
+      p.contentId.toLowerCase().includes(q) ||
+      p.assignedTo.toLowerCase().includes(q);
+    const matchesBrand = brandFilter === 'ALL' || p.company.toLowerCase().includes(brandFilter.toLowerCase());
+    return matchesSearch && matchesBrand;
+  });
+
+  const filteredMembers = members.filter(m => {
+    return !q ||
+      m.name.toLowerCase().includes(q) ||
+      m.email.toLowerCase().includes(q) ||
+      m.department.toLowerCase().includes(q);
+  });
+
+  const filteredReels = reels.filter(r => {
+    const matchesSearch = !q ||
+      r.title.toLowerCase().includes(q) ||
+      r.category.toLowerCase().includes(q) ||
+      r.description.toLowerCase().includes(q);
+    const matchesCat = reelCategoryFilter === 'ALL' || r.category.toLowerCase() === reelCategoryFilter.toLowerCase();
+    return matchesSearch && matchesCat;
+  });
+
+  const filteredClients = clientUnits.filter(c => {
+    return !q ||
+      c.name.toLowerCase().includes(q) ||
+      c.type.toLowerCase().includes(q) ||
+      c.lead.toLowerCase().includes(q);
+  });
+
+  const filteredAttendance = attendance.filter(a => {
+    return !q ||
+      a.name.toLowerCase().includes(q) ||
+      a.department.toLowerCase().includes(q) ||
+      a.status.toLowerCase().includes(q);
+  });
+
+  const brandsList = ['ALL', ...Array.from(new Set(posts.map(p => p.company)))];
+  const reelCategories = ['ALL', 'AI AND AUTOMATION', 'SOCIAL MEDIA', 'SEO OPTIMIZATION'];
+
+  return (
+    <div className={`p-5 sm:p-7 min-h-[860px] flex flex-col gap-5 transition-colors duration-300 ${
+      isDark ? 'bg-[#100e1b] text-white' : 'bg-[#f4f5fa] text-zinc-900'
+    }`}>
+      {/* =================================================== */}
+      {/* TOP HORIZONTAL HEADER BAR (Exact niggamarda.mp4)    */}
+      {/* =================================================== */}
+      <header className="flex items-center justify-between gap-4">
+        {/* Top Left Square Logo */}
+        <div className="w-11 h-11 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 flex items-center justify-center font-bold text-sm shadow-md shrink-0">
+          <div className="w-5 h-5 border-2 border-current rounded-[4px] flex items-center justify-center">
+            <div className="w-2 h-2 bg-current rounded-[1px]" />
+          </div>
+        </div>
+
+        {/* Center Segmented Capsule Navbar */}
+        <div className={`flex items-center p-1.5 rounded-full border shadow-sm overflow-x-auto no-scrollbar max-w-full ${
+          isDark ? 'bg-[#1d1c2a] border-white/10' : 'bg-white border-black/5'
+        }`}>
+          {[
+            'Overview', 
+            'Team', 
+            'Tasks', 
+            'Post Tracker', 
+            'Time Off', 
+            'Production HQ', 
+            'Brand Sync', 
+            'Attendance'
+          ].map((tab) => {
+            const isActive = activeTab === tab;
+            return (
+              <button
+                key={tab}
+                onClick={() => setActiveTab(tab)}
+                className={`px-4 py-2 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+                  isActive
+                    ? (isDark ? 'bg-white text-zinc-950 shadow-md' : 'bg-[#19181d] text-white shadow-sm')
+                    : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-white'
+                }`}
+              >
+                {tab}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Right Controls Pill (Search + Bell + Profile) */}
+        <div className="relative flex items-center gap-2 shrink-0">
+          <div className={`flex items-center gap-1 p-1 rounded-full border shadow-sm transition-all ${
+            isDark ? 'bg-[#1d1c2a] border-white/10' : 'bg-white border-black/5'
+          }`}>
+            {showSearchBar ? (
+              <div className="flex items-center gap-1.5 px-3 py-1">
+                <Search className="w-3.5 h-3.5 text-zinc-400" />
+                <input
+                  type="text"
+                  autoFocus
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Search..."
+                  className="bg-transparent border-none outline-none text-xs w-28 sm:w-36 placeholder:text-zinc-400"
+                />
+                <button 
+                  onClick={() => { setSearchQuery(''); setShowSearchBar(false); }} 
+                  className="text-zinc-400 hover:text-zinc-600 dark:hover:text-white"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ) : (
+              <button 
+                onClick={() => setShowSearchBar(true)}
+                className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white transition-colors"
+                title="Search"
+              >
+                <Search className="w-4 h-4" />
+              </button>
+            )}
+
+            <button 
+              onClick={() => setShowNotifications(prev => !prev)}
+              className="w-9 h-9 rounded-full flex items-center justify-center text-zinc-500 hover:text-zinc-900 dark:text-zinc-400 dark:hover:text-white relative transition-colors"
+              title="Notifications"
+            >
+              <Bell className="w-4 h-4" />
+              {tasks.filter(t => t.column === 'PENDING').length > 0 && (
+                <span className="absolute top-2 right-2 w-2 h-2 rounded-full bg-rose-500" />
+              )}
+            </button>
+
+            <div className="w-9 h-9 rounded-full overflow-hidden ring-2 ring-white dark:ring-[#100e1b]">
+              <img 
+                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80" 
+                alt="Admin" 
+                className="w-full h-full object-cover"
+              />
+            </div>
+          </div>
+
+          {/* Custom Notifications Popover (replaces native browser alert) */}
+          {showNotifications && (
+            <div className={`absolute right-0 top-14 w-80 rounded-3xl border shadow-2xl p-4 z-50 animate-in fade-in-50 zoom-in-95 ${
+              isDark ? 'bg-[#1d1c2c] border-white/10 text-white' : 'bg-white border-black/5 text-zinc-900'
+            }`}>
+              <div className="flex items-center justify-between mb-3 pb-2 border-b border-zinc-100 dark:border-white/5">
+                <span className="text-xs font-extrabold uppercase tracking-wider">Synchronous Alerts</span>
+                <button onClick={() => setShowNotifications(false)} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-white">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="space-y-2 max-h-60 overflow-y-auto">
+                {tasks.filter(t => t.column === 'PENDING').length === 0 ? (
+                  <p className="text-xs text-zinc-400 py-3 text-center">All tasks are up to date.</p>
+                ) : (
+                  tasks.filter(t => t.column === 'PENDING').map(t => (
+                    <div 
+                      key={t.id}
+                      onClick={() => { setActiveTab('Tasks'); setShowNotifications(false); }}
+                      className="p-2.5 rounded-2xl bg-zinc-50 dark:bg-white/5 hover:bg-zinc-100 dark:hover:bg-white/10 cursor-pointer transition-colors"
+                    >
+                      <div className="flex items-center justify-between text-[11px] font-bold">
+                        <span className="text-orange-500">{t.code}</span>
+                        <span className="text-zinc-400">{t.assignee}</span>
+                      </div>
+                      <p className="text-xs font-semibold truncate mt-0.5">{t.title}</p>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+          )}
+        </div>
+      </header>
+
+      {/* =================================================== */}
+      {/* BODY AREA: LEFT FLOATING DOCK + MAIN VIEWPORT       */}
+      {/* =================================================== */}
+      <div className="flex-1 flex gap-6">
+        {/* LEFT FLOATING DOCK COLUMN (Exact niggamarda.mp4) */}
+        <aside className="flex flex-col items-center justify-between py-2 shrink-0">
+          {/* Navigation Pill */}
+          <nav className={`p-1.5 rounded-full flex flex-col items-center gap-1.5 border shadow-lg ${
+            isDark ? 'bg-[#1d1c2a] border-white/10' : 'bg-white border-black/5'
+          }`}>
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
+              return (
+                <button
+                  key={item.id}
+                  onClick={() => setActiveTab(item.id)}
+                  title={item.id}
+                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
+                    isActive
+                      ? (isDark 
+                          ? 'bg-white text-zinc-950 shadow-md font-bold' 
+                          : 'bg-[#19181d] text-white shadow-md font-bold')
+                      : 'text-zinc-400 hover:text-zinc-800 dark:hover:text-white'
+                  }`}
+                >
+                  <Icon className="w-4 h-4" />
+                </button>
+              );
+            })}
+          </nav>
+
+          {/* Bottom Sun / Moon Switcher Pill */}
+          <div className={`p-1.5 rounded-full flex flex-col gap-1 items-center border shadow-lg ${
+            isDark ? 'bg-[#1d1c2a] border-white/10' : 'bg-white border-black/5'
+          }`}>
+            <button
+              onClick={() => { if (isDark) toggleFluentaDark(); }}
+              className={`w-9 h-9 rounded-full flex items-center justify-center text-xs transition-all ${
+                !isDark ? 'bg-[#19181d] text-white shadow-md' : 'text-zinc-400 hover:text-zinc-200'
+              }`}
+              title="Light Mode"
+            >
+              <Sun className="w-4 h-4" />
+            </button>
+            <button
+              onClick={() => { if (!isDark) toggleFluentaDark(); }}
+              className={`w-9 h-9 rounded-full flex items-center justify-center text-xs transition-all ${
+                isDark ? 'bg-white text-zinc-950 shadow-md' : 'text-zinc-400 hover:text-zinc-600'
+              }`}
+              title="Dark Mode"
+            >
+              <Moon className="w-4 h-4" />
+            </button>
+          </div>
+        </aside>
+
+        {/* =================================================== */}
+        {/* MAIN VIEW CONTENT AREA                              */}
+        {/* =================================================== */}
+        <div className="flex-1 flex flex-col justify-between overflow-x-hidden pb-12">
+
+        {/* =================================================== */}
+        {/* VIEW 1: FLUENTA OVERVIEW (Exact Cards from Video)   */}
+        {/* =================================================== */}
+        {activeTab === 'Overview' && (
+          <div className="space-y-6 animate-in fade-in-50 duration-300">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-3xl font-extrabold tracking-tight">Operations Dashboard</h1>
+                <p className="text-xs text-zinc-400 mt-1">Live metrics across {members.length} team members and {clients.length} client brands</p>
+              </div>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => onOpenTaskModal()}
+                  className={`px-4 py-2 rounded-full text-xs font-bold shadow-sm flex items-center gap-1.5 ${
+                    isDark ? 'bg-white text-zinc-950' : 'bg-[#19181d] text-white'
+                  }`}
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Task</span>
+                </button>
+                <button
+                  onClick={onOpenPostModal}
+                  className="px-4 py-2 rounded-full text-xs font-bold bg-orange-500 hover:bg-orange-600 text-white shadow-md flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Track Post</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+              {/* Left Column: Live Deliverables Focus (4 cols) */}
+              <div className={`lg:col-span-4 p-6 rounded-3xl border shadow-xl flex flex-col justify-between ${
+                isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5'
+              }`}>
+                <div>
+                  <div className="flex items-center justify-between mb-4">
+                    <div>
+                      <h2 className="text-base font-extrabold">Live Deliverables</h2>
+                      <p className="text-xs text-zinc-400">High priority brand campaigns</p>
+                    </div>
+                    <button 
+                      onClick={() => setActiveTab('Brand Sync')}
+                      className="w-8 h-8 rounded-full border border-zinc-200 dark:border-white/10 flex items-center justify-center text-zinc-400 hover:text-zinc-600 dark:hover:text-white"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* Deliverable Cards matching frame_17s & frame_18s exact palette */}
+                  <div className="space-y-3">
+                    {/* Card 1: Intelexa Ai (Royal Purple #3c3072 / #d4ccfc) */}
+                    <div 
+                      onClick={() => setActiveDeliverable('Intelexa Ai Video Campaign')}
+                      className={`p-5 rounded-2xl cursor-pointer transition-all ${
+                        isDark ? 'bg-[#3c3072] text-white' : 'bg-[#d8d3f8] text-zinc-900'
+                      } ${activeDeliverable === 'Intelexa Ai Video Campaign' ? 'ring-2 ring-purple-400' : 'opacity-95 hover:opacity-100'}`}
+                    >
+                      <div className="flex items-center justify-between text-xs mb-2">
+                        <span className={`font-bold tracking-wider uppercase text-[10px] ${isDark ? 'text-purple-200' : 'text-purple-900/70'}`}>BRAND SYNC MATRIX</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isDark ? 'bg-white/20 text-white' : 'bg-white/70 text-purple-950'}`}>LIVE</span>
+                      </div>
+                      <h3 className="font-extrabold text-base leading-snug">Intelexa Ai Video Campaign</h3>
+                      <p className={`text-xs mt-1 ${isDark ? 'text-purple-200/80' : 'text-purple-950/70'}`}>Lead: Harshit • Budget: $8,500</p>
+                      
+                      <div className="mt-4 flex items-center justify-between text-xs">
+                        <span className={`font-semibold ${isDark ? 'text-purple-200' : 'text-purple-950/80'}`}>Execution</span>
+                        <span className="font-bold font-mono">75%</span>
+                      </div>
+                      <div className={`w-full h-1.5 rounded-full overflow-hidden mt-1.5 ${isDark ? 'bg-white/20' : 'bg-purple-950/15'}`}>
+                        <div className={`w-3/4 h-full rounded-full ${isDark ? 'bg-purple-300' : 'bg-purple-700'}`} />
+                      </div>
+                    </div>
+
+                    {/* Card 2: Boxes display (Petrol Slate #253b6a / #cce3fa) */}
+                    <div 
+                      onClick={() => setActiveDeliverable('Boxes display & Packaging 3D')}
+                      className={`p-5 rounded-2xl cursor-pointer transition-all ${
+                        isDark ? 'bg-[#253b6a] text-white' : 'bg-[#cde2fa] text-zinc-900'
+                      } ${activeDeliverable === 'Boxes display & Packaging 3D' ? 'ring-2 ring-cyan-400' : 'opacity-95 hover:opacity-100'}`}
+                    >
+                      <div className="flex items-center justify-between text-xs mb-2">
+                        <span className={`font-bold tracking-wider uppercase text-[10px] ${isDark ? 'text-cyan-200' : 'text-sky-900/70'}`}>SYN-102 DELIVERABLE</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isDark ? 'bg-white/20 text-white' : 'bg-white/70 text-sky-950'}`}>WORKING</span>
+                      </div>
+                      <h3 className="font-extrabold text-base leading-snug">Boxes display & Packaging 3D</h3>
+                      <p className={`text-xs mt-1 ${isDark ? 'text-cyan-200/80' : 'text-sky-950/70'}`}>Assignee: Vaishnavi • Due: 28-06-2026</p>
+
+                      <div className="mt-4 flex items-center justify-between text-xs">
+                        <span className={`font-semibold ${isDark ? 'text-cyan-200' : 'text-sky-950/80'}`}>Output Delivery</span>
+                        <span className="font-bold font-mono">42%</span>
+                      </div>
+                      <div className={`w-full h-1.5 rounded-full overflow-hidden mt-1.5 ${isDark ? 'bg-white/20' : 'bg-sky-950/15'}`}>
+                        <div className={`w-[42%] h-full rounded-full ${isDark ? 'bg-cyan-300' : 'bg-sky-700'}`} />
+                      </div>
+                    </div>
+
+                    {/* Card 3: Bworth Poster (Forest Green #254b34 / #d1f4d3) */}
+                    <div 
+                      onClick={() => setActiveDeliverable('make a poster for bworth')}
+                      className={`p-5 rounded-2xl cursor-pointer transition-all ${
+                        isDark ? 'bg-[#254b34] text-white' : 'bg-[#d4f5d6] text-zinc-900'
+                      } ${activeDeliverable === 'make a poster for bworth' ? 'ring-2 ring-emerald-400' : 'opacity-95 hover:opacity-100'}`}
+                    >
+                      <div className="flex items-center justify-between text-xs mb-2">
+                        <span className={`font-bold tracking-wider uppercase text-[10px] ${isDark ? 'text-emerald-200' : 'text-emerald-900/70'}`}>SYN-103 CREATIVE</span>
+                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isDark ? 'bg-white/20 text-white' : 'bg-white/70 text-emerald-950'}`}>IN REVIEW</span>
+                      </div>
+                      <h3 className="font-extrabold text-base leading-snug">make a poster for bworth</h3>
+                      <p className={`text-xs mt-1 ${isDark ? 'text-emerald-200/80' : 'text-emerald-950/70'}`}>Assignee: Shash • Ready for Print</p>
+
+                      <div className="mt-4 flex items-center justify-between text-xs">
+                        <span className={`font-semibold ${isDark ? 'text-emerald-200' : 'text-emerald-950/80'}`}>Review Approval</span>
+                        <span className="font-bold font-mono">84%</span>
+                      </div>
+                      <div className={`w-full h-1.5 rounded-full overflow-hidden mt-1.5 ${isDark ? 'bg-white/20' : 'bg-emerald-950/15'}`}>
+                        <div className={`w-[84%] h-full rounded-full ${isDark ? 'bg-emerald-300' : 'bg-emerald-700'}`} />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="pt-4 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between text-xs">
+                  <span className="text-zinc-400">Total Pipeline</span>
+                  <button 
+                    onClick={() => setActiveTab('Tasks')}
+                    className="font-bold text-indigo-500 hover:underline flex items-center gap-1"
+                  >
+                    <span>View Kanban ({tasks.length})</span>
+                    <ChevronRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Right Column: Multi-Line Wave Velocity Curve & Performance (8 cols) */}
+              <div className="lg:col-span-8 space-y-5">
+                {/* SVG Velocity Curve Card */}
+                <div className={`p-6 rounded-3xl border shadow-xl relative overflow-hidden ${
+                  isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5'
+                }`}>
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+                    <div>
+                      <h2 className="text-lg font-extrabold tracking-tight">Delivery Velocity & Burndown</h2>
+                      <p className="text-xs text-zinc-400">Campaign output trajectories over 7 broadcast windows</p>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 text-xs font-semibold">
+                        <span className="inline-flex items-center gap-1.5 text-zinc-400">
+                          <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
+                          <span>Video</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-zinc-400">
+                          <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
+                          <span>Design</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1.5 text-zinc-400">
+                          <span className="w-2.5 h-2.5 rounded-full bg-pink-500" />
+                          <span>Dev</span>
+                        </span>
+                      </div>
+
+                      <div className={`flex items-center p-1 rounded-full text-[11px] font-bold border ${
+                        isDark ? 'bg-[#13141c] border-white/5' : 'bg-zinc-100 border-zinc-200'
+                      }`}>
+                        <button className="px-3 py-1 rounded-full bg-white dark:bg-white/10 shadow-sm font-bold">Week</button>
+                        <button className="px-3 py-1 rounded-full text-zinc-400">Month</button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Multi-Line Wavy SVG Curve */}
+                  <div className="h-48 sm:h-56 w-full relative">
+                    <svg className="w-full h-full" viewBox="0 0 600 180" preserveAspectRatio="none">
+                      <defs>
+                        <linearGradient id="purpleGradFluenta" x1="0%" y1="0%" x2="0%" y2="100%">
+                          <stop offset="0%" stopColor="#a855f7" stopOpacity="0.35" />
+                          <stop offset="100%" stopColor="#a855f7" stopOpacity="0.0" />
+                        </linearGradient>
+                      </defs>
+
+                      {/* Purple Filled Area */}
+                      <path
+                        d="M 0 140 Q 150 120 320 60 T 600 35 L 600 180 L 0 180 Z"
+                        fill="url(#purpleGradFluenta)"
+                      />
+
+                      {/* Video Line (Sky Blue) */}
+                      <path
+                        d="M 0 130 Q 150 110 300 80 T 600 40"
+                        fill="none"
+                        stroke="#38bdf8"
+                        strokeWidth="3"
+                      />
+
+                      {/* Design Line (Purple) */}
+                      <path
+                        d="M 0 140 Q 150 120 320 60 T 600 35"
+                        fill="none"
+                        stroke="#a855f7"
+                        strokeWidth="3.5"
+                      />
+
+                      {/* Dev Line (Pink) */}
+                      <path
+                        d="M 0 145 Q 160 130 330 75 T 600 45"
+                        fill="none"
+                        stroke="#ec4899"
+                        strokeWidth="2.5"
+                      />
+
+                      <circle cx="320" cy="60" r="5" fill="#a855f7" className="animate-ping" />
+                      <circle cx="320" cy="60" r="5" fill="#ffffff" />
+                    </svg>
+                  </div>
+
+                  {/* Day Progress Indicators Under Chart */}
+                  <div className="grid grid-cols-7 gap-2 pt-2 border-t border-zinc-100 dark:border-white/5 text-center">
+                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, i) => (
+                      <div key={day} className="space-y-1.5">
+                        <span className="text-[10px] font-bold text-zinc-400">{day}</span>
+                        <div className="w-full h-1 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
+                          <div 
+                            className="h-full bg-emerald-500 rounded-full"
+                            style={{ width: `${[40, 60, 80, 95, 70, 50, 30][i]}%` }}
+                          />
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Bottom Row: Active Tasks Progress & Team Leaderboard */}
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                  {/* Active Tasks Progress Card */}
+                  <div className={`p-6 rounded-3xl border shadow-xl ${
+                    isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5'
+                  }`}>
+                    <div className="flex items-center justify-between mb-4">
+                      <div>
+                        <h3 className="font-extrabold text-sm">Active Deliverables</h3>
+                        <p className="text-[11px] text-zinc-400">Production completion status</p>
+                      </div>
+                      <span 
+                        onClick={() => setActiveTab('Tasks')}
+                        className="text-xs text-zinc-400 font-semibold cursor-pointer hover:text-zinc-600 dark:hover:text-white"
+                      >
+                        Kanban ▾
+                      </span>
+                    </div>
+
+                    <div className="space-y-3">
+                      {[
+                        { title: 'Intelexa Ai Video Campaign', pct: 75, icon: '🎥' },
+                        { title: 'Boxes display & Packaging 3D', pct: 42, icon: '📦' },
+                        { title: 'make a poster for bworth', pct: 84, icon: '🎨' },
+                        { title: 'Brands featuring post', pct: 31, icon: '📱' },
+                      ].map((item, idx) => (
+                        <div key={idx} className="flex items-center gap-3">
+                          <span className="w-7 h-7 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-xs">
+                            {item.icon}
+                          </span>
+                          <div className="flex-1">
+                            <div className="text-xs font-semibold leading-tight">{item.title}</div>
+                            <div className="w-full h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden mt-1">
+                              <div 
+                                className="h-full bg-purple-500 rounded-full" 
+                                style={{ width: `${item.pct}%` }} 
+                              />
+                            </div>
+                          </div>
+                          <span className="text-xs font-mono font-bold">{item.pct}%</span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* Team Leaderboard Card */}
+                  <div className={`p-6 rounded-3xl border shadow-xl ${
+                    isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5'
+                  }`}>
+                    <div className="flex items-center justify-between mb-4">
+                      <div>
+                        <h3 className="font-extrabold text-sm">Team Velocity</h3>
+                        <p className="text-[11px] text-zinc-400">Top performers this cycle</p>
+                      </div>
+                      <button 
+                        onClick={() => setActiveTab('Team')}
+                        className="text-xs font-bold text-purple-500 hover:underline"
+                      >
+                        All Members
+                      </button>
+                    </div>
+
+                    <div className="space-y-3">
+                      {members.slice(0, 4).map((m, idx) => (
+                        <div key={m.id} className="flex items-center justify-between">
+                          <div className="flex items-center gap-2.5">
+                            <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold text-white shadow-sm ${m.avatarBg}`}>
+                              {m.avatar}
+                            </div>
+                            <div>
+                              <div className="text-xs font-bold leading-tight">{m.name}</div>
+                              <div className="text-[10px] text-zinc-400">{m.department}</div>
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-xs font-extrabold font-mono text-emerald-500">{m.score}</span>
+                            <span className="text-[10px] text-zinc-400 block">{m.performanceRate}%</span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* =================================================== */}
+        {/* VIEW 2: TEAM ROSTER                                 */}
+        {/* =================================================== */}
+        {activeTab === 'Team' && (
+          <div className="space-y-6 animate-in fade-in-50 duration-300">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-3xl font-extrabold tracking-tight">Team Roster</h1>
+                <p className="text-xs text-zinc-400 mt-1">Individual performance rates, active tasks, and member scores</p>
+              </div>
+
+              <button
+                onClick={onOpenMemberModal}
+                className="px-4 py-2 rounded-full text-xs font-bold bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-md flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>Add Member</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredMembers.map((m) => (
+                <div 
+                  key={m.id}
+                  className={`p-6 rounded-3xl border shadow-xl flex flex-col justify-between ${
+                    isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between gap-3 mb-4">
+                      <div className="flex items-center gap-3">
+                        <div className={`w-12 h-12 rounded-2xl flex items-center justify-center font-extrabold text-lg text-white shadow-md ${m.avatarBg}`}>
+                          {m.avatar}
+                        </div>
+                        <div>
+                          <h3 className="font-extrabold text-base leading-tight">{m.name}</h3>
+                          <p className="text-xs text-zinc-400 font-medium truncate max-w-[170px]">{m.email}</p>
+                          <span className="inline-block mt-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold tracking-wider uppercase bg-blue-50 dark:bg-blue-950/50 text-blue-600 dark:text-blue-400 border border-blue-100 dark:border-blue-900/40">
+                            {m.department}
+                          </span>
+                        </div>
+                      </div>
+
+                      <button
+                        onClick={() => onDeleteMember(m.id)}
+                        className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                        title="Delete Member"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    <div className="mb-4">
+                      <div className="flex items-center justify-between text-xs font-bold mb-1.5">
+                        <span className="text-zinc-400 uppercase tracking-wider text-[10px]">Performance Rate</span>
+                        <span className="font-mono">{m.performanceRate}%</span>
+                      </div>
+                      <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-emerald-500 transition-all duration-500"
+                          style={{ width: `${m.performanceRate}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3 mb-4">
+                      <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800">
+                        <span className="text-[10px] font-semibold text-zinc-400 uppercase block mb-1">Active</span>
+                        <span className="text-xl font-extrabold">{m.activeTasks}</span>
+                      </div>
+                      <div className="p-3 rounded-2xl bg-zinc-50 dark:bg-zinc-800/60 border border-zinc-100 dark:border-zinc-800">
+                        <span className="text-[10px] font-semibold text-zinc-400 uppercase block mb-1">Score</span>
+                        <span className="text-xl font-extrabold text-emerald-500">{m.score}</span>
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <span className="text-[10px] font-bold text-zinc-400 uppercase tracking-wider block">Recent Tasks</span>
+                      {m.tasks.slice(0, 2).map((t, idx) => (
+                        <div key={idx} className="p-2 rounded-xl bg-zinc-50 dark:bg-zinc-800/40 text-xs flex items-center justify-between">
+                          <span className="font-semibold truncate">{t.title} <span className="text-[10px] opacity-60">({t.id})</span></span>
+                          <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300">
+                            {t.status}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  <div className="pt-3 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between">
+                    <span className="text-xs text-zinc-400">Intern ID #{m.id}</span>
+                    <button 
+                      onClick={() => onOpenTaskModal({ assignee: m.name })}
+                      className="px-3 py-1 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700"
+                    >
+                      Assign Task
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* =================================================== */}
+        {/* VIEW 3: TASKS KANBAN                                */}
+        {/* =================================================== */}
+        {activeTab === 'Tasks' && (
+          <div className="space-y-6 animate-in fade-in-50 duration-300">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-extrabold tracking-tight">Tasks Board</h1>
+                <p className="text-xs text-zinc-400 mt-1">Pending, Working, and Completed task flows</p>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className={`flex items-center p-1 rounded-full border ${
+                  isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-zinc-200'
+                }`}>
+                  {['ALL', 'PENDING', 'WORKING', 'COMPLETED'].map(c => (
+                    <button
+                      key={c}
+                      onClick={() => setTaskColumnFilter(c)}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold ${
+                        taskColumnFilter === c ? (isDark ? 'bg-white text-zinc-950 font-bold' : 'bg-zinc-900 text-white font-bold') : 'text-zinc-400'
+                      }`}
+                    >
+                      {c}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  onClick={() => onOpenTaskModal()}
+                  className="px-4 py-2 rounded-full text-xs font-bold bg-indigo-600 text-white shadow-md flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create Task</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              {['PENDING', 'WORKING', 'COMPLETED']
+                .filter(c => taskColumnFilter === 'ALL' || taskColumnFilter === c)
+                .map((col) => {
+                  const colTasks = filteredTasks.filter(t => t.column === col);
+                  return (
+                    <div 
+                      key={col} 
+                      className={`p-5 rounded-3xl border shadow-xl space-y-4 min-h-[500px] ${
+                        isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-white/5">
+                        <span className="text-xs font-bold tracking-wider text-zinc-400 uppercase">{col}</span>
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-zinc-100 dark:bg-zinc-800">
+                          {colTasks.length}
+                        </span>
+                      </div>
+
+                      <div className="space-y-3">
+                        {colTasks.map((t) => (
+                          <div 
+                            key={t.id}
+                            className={`p-5 rounded-2xl border transition-all space-y-3 ${
+                              isDark ? 'bg-[#12131b] border-white/5' : 'bg-zinc-50 border-zinc-200'
+                            }`}
+                          >
+                            <div className="flex items-start justify-between gap-2">
+                              <div>
+                                <h3 className="font-extrabold text-sm">{t.title}</h3>
+                                <div className="flex items-center gap-2 mt-1">
+                                  <span className="text-[11px] font-bold text-zinc-400 uppercase">{t.assignee}</span>
+                                  <span className="text-[10px] font-mono text-zinc-400 bg-zinc-200 dark:bg-zinc-800 px-1.5 py-0.2 rounded">{t.code}</span>
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-1">
+                                <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-pink-100 text-pink-700 dark:bg-pink-950 dark:text-pink-300">
+                                  {t.platform}
+                                </span>
+                                {onDeleteTask && (
+                                  <button
+                                    onClick={() => onDeleteTask(t.id)}
+                                    className="p-1 text-zinc-400 hover:text-rose-500"
+                                    title="Delete task"
+                                  >
+                                    <Trash2 className="w-3 h-3" />
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div className="p-3 rounded-xl bg-white dark:bg-zinc-900 text-[11px] space-y-1 text-zinc-400">
+                              <div className="flex items-center gap-3">
+                                {t.rawAssetUrl && (
+                                  <a href={t.rawAssetUrl} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline flex items-center gap-1 font-semibold">
+                                    <span>RAW ASSET</span>
+                                    <ExternalLink className="w-2.5 h-2.5" />
+                                  </a>
+                                )}
+                                {t.finalOutputUrl && (
+                                  <a href={t.finalOutputUrl} target="_blank" rel="noreferrer" className="text-purple-500 hover:underline flex items-center gap-1 font-semibold">
+                                    <span>FINAL OUTPUT</span>
+                                    <ExternalLink className="w-2.5 h-2.5" />
+                                  </a>
+                                )}
+                              </div>
+                              <div>SCHEDULED: <strong>{t.scheduledDate}</strong> at <strong>{t.scheduledTime}</strong></div>
+                              {t.adminNotes && (
+                                <div className="italic text-zinc-500 border-l border-indigo-500 pl-2 mt-1 text-[10px]">
+                                  "{t.adminNotes}"
+                                </div>
+                              )}
+                            </div>
+
+                            <div className="flex items-center justify-between pt-2 border-t border-zinc-200/50 dark:border-white/5">
+                              <button
+                                onClick={() => onOpenChat(t)}
+                                className="flex items-center gap-1 text-[11px] font-bold text-purple-600 dark:text-purple-400"
+                              >
+                                <MessageSquare className="w-3.5 h-3.5" />
+                                <span>CHAT ({t.chats ? t.chats.length : 0})</span>
+                              </button>
+
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  onClick={() => onOpenTaskModal(t)}
+                                  className="p-1 text-zinc-400 hover:text-zinc-600 dark:hover:text-white"
+                                  title="Edit Task"
+                                >
+                                  <Edit3 className="w-3.5 h-3.5" />
+                                </button>
+                                {col === 'PENDING' && (
+                                  <button
+                                    onClick={() => onUpdateTaskColumn(t.id, 'WORKING')}
+                                    className="px-3 py-1 rounded-full text-[10px] font-bold bg-blue-600 text-white"
+                                  >
+                                    START
+                                  </button>
+                                )}
+                                {col !== 'COMPLETED' && (
+                                  <button
+                                    onClick={() => onUpdateTaskColumn(t.id, 'COMPLETED')}
+                                    className="px-3 py-1 rounded-full text-[10px] font-bold bg-emerald-600 text-white"
+                                  >
+                                    DONE
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })}
+            </div>
+          </div>
+        )}
+
+        {/* =================================================== */}
+        {/* VIEW 4: POST TRACKER                                */}
+        {/* =================================================== */}
+        {activeTab === 'Post Tracker' && (
+          <div className="space-y-6 animate-in fade-in-50 duration-300">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-extrabold tracking-tight">Post Tracker</h1>
+                <p className="text-xs text-zinc-400 mt-1">Calendar schedule grouped by broadcast dates</p>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className={`flex items-center p-1 rounded-full border overflow-x-auto ${
+                  isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-zinc-200'
+                }`}>
+                  {brandsList.map(b => (
+                    <button
+                      key={b}
+                      onClick={() => setBrandFilter(b)}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${
+                        brandFilter === b ? (isDark ? 'bg-white text-zinc-950 font-bold' : 'bg-zinc-900 text-white font-bold') : 'text-zinc-400'
+                      }`}
+                    >
+                      {b}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  onClick={onOpenPostModal}
+                  className="px-4 py-2 rounded-full text-xs font-bold bg-orange-500 hover:bg-orange-600 text-white shadow-md flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>+ Track Post</span>
+                </button>
+              </div>
+            </div>
+
+            <div className="space-y-6">
+              {['MONDAY, 15-06-2026', 'TUESDAY, 16-06-2026'].map((day) => {
+                const dayPosts = filteredPosts.filter(p => p.dayLabel === day || p.date.includes(day.includes('15') ? '15' : '16'));
+                return (
+                  <div 
+                    key={day}
+                    className={`rounded-3xl border shadow-xl overflow-hidden ${
+                      isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+                    }`}
+                  >
+                    <div className="p-5 flex items-center justify-between border-b border-zinc-100 dark:border-white/5 bg-zinc-50 dark:bg-[#13141c]">
+                      <div className="flex items-center gap-3">
+                        <Calendar className="w-4 h-4 text-orange-500" />
+                        <h2 className="text-sm font-extrabold">{day}</h2>
+                        <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300">JUNE-26</span>
+                      </div>
+                      <span className="text-xs font-mono text-zinc-400">{dayPosts.length} POSTS SCHEDULED</span>
+                    </div>
+
+                    <table className="w-full text-left text-xs">
+                      <thead>
+                        <tr className="border-b border-zinc-100 dark:border-white/5 text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+                          <th className="py-3.5 px-6">Company / Brand</th>
+                          <th className="py-3.5 px-6">Content ID & Title</th>
+                          <th className="py-3.5 px-6">Posting Time</th>
+                          <th className="py-3.5 px-6">Type</th>
+                          <th className="py-3.5 px-6">Assigned To</th>
+                          <th className="py-3.5 px-6">Status</th>
+                          <th className="py-3.5 px-6 text-right">Live Asset</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-zinc-100 dark:divide-white/5 font-medium">
+                        {dayPosts.map((post) => (
+                          <tr key={post.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">
+                            <td className="py-4 px-6 font-bold">{post.company}</td>
+                            <td className="py-4 px-6">
+                              <span className="font-bold text-orange-500">{post.contentId}</span>
+                              <div className="text-[11px] text-zinc-400">{post.title}</div>
+                            </td>
+                            <td className="py-4 px-6 font-mono text-zinc-500">🕒 {post.time}</td>
+                            <td className="py-4 px-6 font-bold uppercase text-[10px]">{post.type}</td>
+                            <td className="py-4 px-6">
+                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-blue-50 dark:bg-blue-950 text-blue-600 dark:text-blue-400">
+                                {post.assignedTo}
+                              </span>
+                            </td>
+                            <td className="py-4 px-6">
+                              <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300">
+                                {post.status}
+                              </span>
+                            </td>
+                            <td className="py-4 px-6 text-right">
+                              <a
+                                href={post.liveLink}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="px-3 py-1 rounded-full text-xs font-bold bg-blue-600 text-white inline-flex items-center gap-1 shadow-sm"
+                              >
+                                <span>Live Link</span>
+                                <ExternalLink className="w-3 h-3" />
+                              </a>
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* =================================================== */}
+        {/* VIEW 5: TIME OFF                                    */}
+        {/* =================================================== */}
+        {activeTab === 'Time Off' && (
+          <div className="space-y-6 animate-in fade-in-50 duration-300">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-3xl font-extrabold tracking-tight">Time Off Requests</h1>
+                <p className="text-xs text-zinc-400 mt-1">Review team leaves, approvals, and status tracking</p>
+              </div>
+
+              <button
+                onClick={() => setShowLeaveForm(prev => !prev)}
+                className="px-4 py-2 rounded-full text-xs font-bold bg-purple-600 text-white shadow-md flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>{showLeaveForm ? 'Close Form' : 'Request Leave'}</span>
+              </button>
+            </div>
+
+            {/* Leave Request Submission Form */}
+            {showLeaveForm && (
+              <form 
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!leaveForm.from || !leaveForm.to || !leaveForm.reason) {
+                    alert('Please complete all leave fields.');
+                    return;
+                  }
+                  if (onAddLeaveRequest) {
+                    onAddLeaveRequest({
+                      id: Date.now(),
+                      user: leaveForm.user,
+                      from: leaveForm.from,
+                      to: leaveForm.to,
+                      days: Number(leaveForm.days) || 1,
+                      reason: leaveForm.reason,
+                      status: 'PENDING'
+                    });
+                  }
+                  setShowLeaveForm(false);
+                  setLeaveForm({ user: 'VAASU', from: '', to: '', days: 1, reason: '' });
+                }}
+                className={`p-6 rounded-3xl border shadow-xl space-y-4 animate-in fade-in-50 ${
+                  isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+                }`}
+              >
+                <h3 className="font-extrabold text-sm">Submit New Leave Request</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <div>
+                    <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Member</label>
+                    <select
+                      value={leaveForm.user}
+                      onChange={(e) => setLeaveForm({ ...leaveForm, user: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                    >
+                      {members.map(m => (
+                        <option key={m.id} value={m.name.toUpperCase()}>{m.name.toUpperCase()}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">From Date</label>
+                    <input
+                      type="date"
+                      value={leaveForm.from}
+                      onChange={(e) => setLeaveForm({ ...leaveForm, from: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">To Date</label>
+                    <input
+                      type="date"
+                      value={leaveForm.to}
+                      onChange={(e) => setLeaveForm({ ...leaveForm, to: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                      required
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Total Days</label>
+                    <input
+                      type="number"
+                      min="1"
+                      value={leaveForm.days}
+                      onChange={(e) => setLeaveForm({ ...leaveForm, days: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                      required
+                    />
+                  </div>
+                </div>
+                <div>
+                  <label className="text-[10px] font-bold text-zinc-400 block mb-1 uppercase">Reason</label>
+                  <input
+                    type="text"
+                    placeholder="E.g., Medical appointment, Family obligation..."
+                    value={leaveForm.reason}
+                    onChange={(e) => setLeaveForm({ ...leaveForm, reason: e.target.value })}
+                    className="w-full px-3 py-2 rounded-xl text-xs bg-zinc-50 dark:bg-zinc-800 border border-zinc-200 dark:border-white/5"
+                    required
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowLeaveForm(false)}
+                    className="px-4 py-1.5 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-800"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    className="px-4 py-1.5 rounded-full text-xs font-bold bg-purple-600 text-white"
+                  >
+                    Submit Request
+                  </button>
+                </div>
+              </form>
+            )}
+
+            <div className="space-y-4">
+              {timeOffList.map((item) => (
+                <div 
+                  key={item.id}
+                  className={`p-6 rounded-3xl border shadow-xl space-y-4 ${
+                    isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-2xl bg-purple-100 dark:bg-purple-950/60 text-purple-600 dark:text-purple-400 flex items-center justify-center font-bold">
+                        <Calendar className="w-5 h-5" />
+                      </div>
+                      <div>
+                        <h3 className="font-extrabold text-base">{item.user}</h3>
+                        <p className="text-xs text-zinc-400">{item.from} – {item.to} • {item.days} Days</p>
+                      </div>
+                    </div>
+
+                    <span className={`px-3 py-1 rounded-full text-xs font-bold ${
+                      item.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : item.status === 'PENDING' ? 'bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                    }`}>
+                      {item.status}
+                    </span>
+                  </div>
+
+                  <div className="p-4 rounded-2xl bg-zinc-50 dark:bg-zinc-900 text-xs italic text-zinc-600 dark:text-zinc-300">
+                    "{item.reason}"
+                  </div>
+
+                  <div className="flex items-center gap-3 pt-2">
+                    <button
+                      onClick={() => onUpdateTimeOffStatus(item.id, 'APPROVED')}
+                      className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+                        item.status === 'APPROVED' ? 'bg-emerald-600 text-white' : 'border border-emerald-500/40 text-emerald-600'
+                      }`}
+                    >
+                      APPROVE
+                    </button>
+                    <button
+                      onClick={() => onUpdateTimeOffStatus(item.id, 'PENDING')}
+                      className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+                        item.status === 'PENDING' ? 'bg-amber-500 text-white' : 'border border-amber-500/40 text-amber-500'
+                      }`}
+                    >
+                      SET PENDING
+                    </button>
+                    <button
+                      onClick={() => onUpdateTimeOffStatus(item.id, 'REJECTED')}
+                      className={`px-4 py-1.5 rounded-full text-xs font-bold transition-all ${
+                        item.status === 'REJECTED' ? 'bg-rose-600 text-white' : 'border border-rose-500/40 text-rose-500'
+                      }`}
+                    >
+                      ✕ REJECTED
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* =================================================== */}
+        {/* VIEW 6: PRODUCTION HQ                               */}
+        {/* =================================================== */}
+        {activeTab === 'Production HQ' && (
+          <div className="space-y-6 animate-in fade-in-50 duration-300">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-extrabold tracking-tight">Production Reels</h1>
+                <p className="text-xs text-zinc-400 mt-1">Manage categorized reels and conceptual videos</p>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className={`flex items-center p-1 rounded-full border overflow-x-auto ${
+                  isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-zinc-200'
+                }`}>
+                  {reelCategories.map(cat => (
+                    <button
+                      key={cat}
+                      onClick={() => setReelCategoryFilter(cat)}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${
+                        reelCategoryFilter === cat ? (isDark ? 'bg-white text-zinc-950 font-bold' : 'bg-zinc-900 text-white font-bold') : 'text-zinc-400'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  onClick={onOpenReelModal}
+                  className="px-4 py-2 rounded-full text-xs font-bold bg-orange-500 hover:bg-orange-600 text-white shadow-md flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>+ ADD REEL</span>
+                </button>
+              </div>
+            </div>
+
+            <div className={`rounded-3xl border shadow-xl overflow-hidden ${
+              isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+            }`}>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-zinc-100 dark:border-white/5 text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+                    <th className="py-4 px-6">Index</th>
+                    <th className="py-4 px-6">Title</th>
+                    <th className="py-4 px-6">Category</th>
+                    <th className="py-4 px-6">Featured</th>
+                    <th className="py-4 px-6">Video Link</th>
+                    <th className="py-4 px-6">Description</th>
+                    <th className="py-4 px-6 text-right">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 dark:divide-white/5 font-medium">
+                  {filteredReels.map((r) => (
+                    <tr key={r.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">
+                      <td className="py-4 px-6 font-bold text-orange-500">{r.index}</td>
+                      <td className="py-4 px-6 font-bold max-w-xs">{r.title}</td>
+                      <td className="py-4 px-6">
+                        <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300">
+                          {r.category}
+                        </span>
+                      </td>
+                      <td className="py-4 px-6">
+                        {r.featured ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-700 dark:bg-amber-950 dark:text-amber-300">
+                            <Star className="w-3 h-3 fill-amber-400 text-amber-400" />
+                            <span>FEATURED</span>
+                          </span>
+                        ) : '-'}
+                      </td>
+                      <td className="py-4 px-6">
+                        <a href={r.videoLink} target="_blank" rel="noreferrer" className="text-blue-500 hover:underline flex items-center gap-1 font-semibold">
+                          <span>Link</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </td>
+                      <td className="py-4 px-6 text-zinc-400 max-w-sm truncate">{r.description}</td>
+                      <td className="py-4 px-6 text-right">
+                        {onDeleteReel && (
+                          <button
+                            onClick={() => onDeleteReel(r.id)}
+                            className="p-1.5 text-zinc-400 hover:text-rose-500"
+                            title="Delete reel"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        {/* =================================================== */}
+        {/* VIEW 7: BRAND SYNC MATRIX                           */}
+        {/* =================================================== */}
+        {activeTab === 'Brand Sync' && (
+          <div className="space-y-6 animate-in fade-in-50 duration-300">
+            <div className="flex items-center justify-between">
+              <div>
+                <h1 className="text-3xl font-extrabold tracking-tight">Brand Sync Matrix</h1>
+                <p className="text-xs text-zinc-400 mt-1">Active project surveillance and execution metrics</p>
+              </div>
+
+              <button
+                onClick={onOpenClientModal}
+                className="px-4 py-2 rounded-full text-xs font-bold bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-md flex items-center gap-1.5"
+              >
+                <Plus className="w-3.5 h-3.5" />
+                <span>+ ADD NEW UNIT</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+              {filteredClients.map((proj) => (
+                <div 
+                  key={proj.id}
+                  className={`p-6 rounded-3xl border shadow-xl flex flex-col justify-between ${
+                    isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+                  }`}
+                >
+                  <div>
+                    <div className="flex items-start justify-between mb-3">
+                      <div>
+                        <h3 className="font-extrabold text-base">{proj.name}</h3>
+                        <span className="text-xs text-zinc-400 font-medium">{proj.type}</span>
+                      </div>
+                      <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                        proj.status === 'COMPLETED' || proj.status === 'DELIVERED' 
+                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' 
+                          : 'bg-orange-100 text-orange-700 dark:bg-orange-950 dark:text-orange-300'
+                      }`}>
+                        {proj.status}
+                      </span>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 my-4 text-xs">
+                      <div>
+                        <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Budget</span>
+                        <strong className="font-mono">{proj.budget}</strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Lead</span>
+                        <strong className="text-zinc-500 dark:text-zinc-300">{proj.lead}</strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Execution</span>
+                        <strong className="font-mono">{proj.executionLevel}%</strong>
+                      </div>
+                    </div>
+
+                    <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden mb-4">
+                      <div 
+                        className="h-full rounded-full bg-indigo-600 transition-all duration-500"
+                        style={{ width: `${proj.executionLevel}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-white/5">
+                    <span className="text-xs text-zinc-400">{proj.estCompletion}</span>
+                    <div className="flex items-center gap-2">
+                      <button 
+                        onClick={() => handleIncreaseClientProgress(proj.id)}
+                        className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-600 dark:text-indigo-400 hover:bg-indigo-100 border border-indigo-200 dark:border-indigo-900/40"
+                      >
+                        +10%
+                      </button>
+                      <button 
+                        onClick={() => handleMarkClientDelivered(proj.id)}
+                        className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
+                          proj.status === 'DELIVERED'
+                            ? 'bg-emerald-600 text-white'
+                            : 'bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700'
+                        }`}
+                      >
+                        {proj.status === 'DELIVERED' ? 'Delivered ✓' : 'Mark Delivered'}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* =================================================== */}
+        {/* VIEW 8: ATTENDANCE HQ                               */}
+        {/* =================================================== */}
+        {activeTab === 'Attendance' && (
+          <div className="space-y-6 animate-in fade-in-50 duration-300">
+            <div>
+              <h1 className="text-3xl font-extrabold tracking-tight">Attendance HQ</h1>
+              <p className="text-xs text-zinc-400 mt-1">Daily intern roster — Present / On Leave / Absent</p>
+            </div>
+
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+              <div className={`p-5 rounded-3xl border shadow-md ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'}`}>
+                <span className="text-[10px] font-bold text-zinc-400 uppercase block">Total Interns</span>
+                <span className="text-3xl font-black">{attendance.length}</span>
+              </div>
+              <div className={`p-5 rounded-3xl border shadow-md ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'}`}>
+                <span className="text-[10px] font-bold text-zinc-400 uppercase block">Present</span>
+                <span className="text-3xl font-black text-emerald-500">{attendance.filter(a => a.status === 'PRESENT').length}</span>
+              </div>
+              <div className={`p-5 rounded-3xl border shadow-md ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'}`}>
+                <span className="text-[10px] font-bold text-zinc-400 uppercase block">On Leave</span>
+                <span className="text-3xl font-black text-blue-500">{attendance.filter(a => a.status === 'ON LEAVE').length}</span>
+              </div>
+              <div className={`p-5 rounded-3xl border shadow-md ${isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'}`}>
+                <span className="text-[10px] font-bold text-zinc-400 uppercase block">Absent</span>
+                <span className="text-3xl font-black text-rose-500">{attendance.filter(a => a.status === 'ABSENT').length}</span>
+              </div>
+            </div>
+
+            <div className={`rounded-3xl border shadow-xl overflow-hidden ${
+              isDark ? 'bg-[#181924] border-white/5' : 'bg-white border-black/5'
+            }`}>
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-zinc-100 dark:border-white/5 text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+                    <th className="py-4 px-6">Name</th>
+                    <th className="py-4 px-6">Department</th>
+                    <th className="py-4 px-6">Check-in</th>
+                    <th className="py-4 px-6">Status</th>
+                    <th className="py-4 px-6 text-right">Toggle Status</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-zinc-100 dark:divide-white/5 font-medium">
+                  {filteredAttendance.map((row) => (
+                    <tr key={row.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">
+                      <td className="py-4 px-6 font-bold">{row.name}</td>
+                      <td className="py-4 px-6 text-zinc-400">{row.department}</td>
+                      <td className="py-4 px-6 font-mono text-zinc-400">{row.checkIn}</td>
+                      <td className="py-4 px-6">
+                        <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold ${
+                          row.status === 'PRESENT' ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950 dark:text-emerald-300' : row.status === 'ON LEAVE' ? 'bg-blue-100 text-blue-700 dark:bg-blue-950 dark:text-blue-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-950 dark:text-rose-300'
+                        }`}>
+                          {row.status}
+                        </span>
+                      </td>
+                      <td className="py-4 px-6 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
+                          <button
+                            onClick={() => onToggleAttendance(row.id, 'PRESENT')}
+                            className={`p-1.5 rounded-xl text-xs font-bold ${row.status === 'PRESENT' ? 'bg-emerald-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'}`}
+                            title="Mark Present"
+                          >
+                            <Check className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => onToggleAttendance(row.id, 'ON LEAVE')}
+                            className={`p-1.5 rounded-xl text-xs font-bold ${row.status === 'ON LEAVE' ? 'bg-blue-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'}`}
+                            title="Mark On Leave"
+                          >
+                            <Coffee className="w-3.5 h-3.5" />
+                          </button>
+                          <button
+                            onClick={() => onToggleAttendance(row.id, 'ABSENT')}
+                            className={`p-1.5 rounded-xl text-xs font-bold ${row.status === 'ABSENT' ? 'bg-rose-600 text-white' : 'bg-zinc-100 dark:bg-zinc-800 text-zinc-400'}`}
+                            title="Mark Absent"
+                          >
+                            <X className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+        </div>
+      </div>
+    </div>
+  );
+}
