@@ -3,34 +3,24 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 const ThemeContext = createContext();
 
 export const ThemeProvider = ({ children }) => {
-  // themeMode: 'fluenta' | 'ember'
-  const [themeMode, setThemeMode] = useState(() => {
-    return localStorage.getItem('app_theme_mode') || 'fluenta';
-  });
+  const themeMode = 'fluenta';
 
   // fluentaTheme: 'light' | 'dark'
   const [fluentaTheme, setFluentaTheme] = useState(() => {
-    return localStorage.getItem('app_fluenta_theme') || 'light';
+    return localStorage.getItem('app_fluenta_theme') || 'dark';
   });
 
   useEffect(() => {
-    localStorage.setItem('app_theme_mode', themeMode);
+    localStorage.setItem('app_theme_mode', 'fluenta');
     const root = document.documentElement;
-    
-    if (themeMode === 'ember') {
+    root.classList.remove('theme-ember');
+    root.classList.add('theme-fluenta');
+    if (fluentaTheme === 'dark') {
       root.classList.add('dark');
-      root.classList.add('theme-ember');
-      root.classList.remove('theme-fluenta');
     } else {
-      root.classList.remove('theme-ember');
-      root.classList.add('theme-fluenta');
-      if (fluentaTheme === 'dark') {
-        root.classList.add('dark');
-      } else {
-        root.classList.remove('dark');
-      }
+      root.classList.remove('dark');
     }
-  }, [themeMode, fluentaTheme]);
+  }, [fluentaTheme]);
 
   const toggleFluentaDark = () => {
     setFluentaTheme(prev => {
@@ -40,12 +30,12 @@ export const ThemeProvider = ({ children }) => {
     });
   };
 
-  const isDark = themeMode === 'ember' || (themeMode === 'fluenta' && fluentaTheme === 'dark');
+  const isDark = fluentaTheme === 'dark';
 
   return (
     <ThemeContext.Provider value={{
       themeMode,
-      setThemeMode,
+      setThemeMode: () => {},
       fluentaTheme,
       toggleFluentaDark,
       isDark

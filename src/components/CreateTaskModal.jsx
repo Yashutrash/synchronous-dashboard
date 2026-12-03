@@ -1,10 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useTheme } from '../context/ThemeContext';
 import { X } from 'lucide-react';
+import DatePickerField, { getLocalIsoDate } from './DatePickerField';
 
 export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask = null, members = [] }) {
   const { themeMode, isDark } = useTheme();
   const isEmber = themeMode === 'ember';
+
+  const todayIso = getLocalIsoDate();
 
   const defaultForm = {
     title: '',
@@ -15,7 +18,9 @@ export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask 
     category: 'CONTENT',
     platform: 'INSTAGRAM',
     type: 'REEL',
-    scheduledDate: '24-06-2026',
+    startDate: todayIso,
+    endDate: todayIso,
+    scheduledDate: todayIso,
     scheduledTime: '11:00 AM',
     editStatus: 'IN QUEUE',
     reviewStatus: 'PENDING',
@@ -55,19 +60,17 @@ export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in-50">
       <div className={`w-full max-w-xl max-h-[90vh] overflow-y-auto rounded-3xl border p-6 md:p-8 relative shadow-2xl transition-all ${
-        isEmber 
-          ? 'bg-zinc-950 border-orange-500/30 text-white' 
-          : (isDark ? 'bg-zinc-900 border-zinc-700 text-white' : 'bg-white border-zinc-200 text-zinc-900')
+        isDark ? 'bg-[#1d1c2c] border-white/10 text-white' : 'bg-white border-zinc-200 text-zinc-900'
       }`}>
         <button
           onClick={onClose}
-          className="absolute right-5 top-5 p-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400"
+          className="absolute right-5 top-5 p-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-400"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <h2 className="text-xl font-black italic tracking-tight mb-4">
-          {editTask ? 'EDIT' : 'CREATE'} <span className="text-orange-500">TASK</span>
+        <h2 className="text-xl font-extrabold tracking-tight mb-4">
+          {editTask ? 'Edit' : 'Create'} <span className="text-indigo-400">Task</span>
         </h2>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs font-semibold">
@@ -171,17 +174,19 @@ export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask 
             </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             <div>
-              <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">SCHEDULED DATE</label>
-              <input
-                type="text"
-                value={form.scheduledDate}
-                onChange={e => setForm({ ...form, scheduledDate: e.target.value })}
-                placeholder="e.g. 24-06-2026"
-                className={`w-full p-3 rounded-2xl border outline-none font-bold ${
-                  isDark ? 'bg-zinc-900 border-zinc-800 text-white' : 'bg-zinc-50 border-zinc-200 text-zinc-900'
-                }`}
+              <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">START DATE</label>
+              <DatePickerField
+                value={form.startDate || ''}
+                onChange={(iso) => setForm({ ...form, startDate: iso })}
+              />
+            </div>
+            <div>
+              <label className="block text-zinc-400 uppercase tracking-wider mb-1 text-[10px]">END / DUE DATE</label>
+              <DatePickerField
+                value={form.endDate || form.scheduledDate || ''}
+                onChange={(iso) => setForm({ ...form, endDate: iso, scheduledDate: iso })}
               />
             </div>
             <div>
@@ -241,9 +246,9 @@ export default function CreateTaskModal({ isOpen, onClose, onSaveTask, editTask 
           <div className="pt-2">
             <button
               type="submit"
-              className="w-full py-3.5 rounded-2xl text-xs font-black uppercase tracking-wider bg-orange-500 hover:bg-orange-600 text-white shadow-xl shadow-orange-500/30 transition-all active:scale-98"
+              className="w-full py-3.5 rounded-2xl text-xs font-bold uppercase tracking-wider bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-600/25 transition-all active:scale-98"
             >
-              SAVE TASK
+              Save Task
             </button>
           </div>
         </form>

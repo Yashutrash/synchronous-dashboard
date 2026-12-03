@@ -47,19 +47,17 @@ export default function AddMemberModal({ isOpen, onClose, onAddMember }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in-50">
       <div className={`w-full max-w-md rounded-3xl border p-6 md:p-8 relative shadow-2xl transition-all ${
-        isEmber 
-          ? 'bg-zinc-950 border-orange-500/30 text-white' 
-          : (isDark ? 'bg-zinc-900 border-zinc-700 text-white' : 'bg-white border-zinc-200 text-zinc-900')
+        isDark ? 'bg-[#1d1c2c] border-white/10 text-white' : 'bg-white border-zinc-200 text-zinc-900'
       }`}>
         <button
           onClick={onClose}
-          className="absolute right-5 top-5 p-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400"
+          className="absolute right-5 top-5 p-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-400"
         >
           <X className="w-5 h-5" />
         </button>
 
-        <h2 className="text-xl font-black italic tracking-tight mb-4">
-          ADD <span className="text-orange-500">TEAM MEMBER</span>
+        <h2 className="text-xl font-extrabold tracking-tight mb-4">
+          Add <span className="text-indigo-400">Team Member</span>
         </h2>
 
         <form onSubmit={handleSubmit} className="space-y-4 text-xs font-semibold">
@@ -110,9 +108,9 @@ export default function AddMemberModal({ isOpen, onClose, onAddMember }) {
           <div className="pt-2">
             <button
               type="submit"
-              className="w-full py-3.5 rounded-2xl text-xs font-black uppercase tracking-wider bg-orange-500 hover:bg-orange-600 text-white shadow-xl shadow-orange-500/30 transition-all active:scale-98"
+              className="w-full py-3.5 rounded-2xl text-xs font-bold uppercase tracking-wider bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-600/25 transition-all active:scale-98"
             >
-              ADD MEMBER
+              Add Member
             </button>
           </div>
         </form>

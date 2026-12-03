@@ -53,25 +53,23 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm animate-in fade-in-50">
       <div className={`w-full max-w-lg rounded-3xl border p-6 md:p-8 relative shadow-2xl transition-all ${
-        isEmber 
-          ? 'bg-zinc-950 border-orange-500/30 text-white' 
-          : (isDark ? 'bg-zinc-900 border-zinc-700 text-white' : 'bg-white border-zinc-200 text-zinc-900')
+        isDark ? 'bg-[#1d1c2c] border-white/10 text-white' : 'bg-white border-zinc-200 text-zinc-900'
       }`}>
         {/* Close Button */}
         <button
           onClick={onClose}
-          className="absolute right-5 top-5 p-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
+          className="absolute right-5 top-5 p-1.5 rounded-full hover:bg-zinc-100 dark:hover:bg-white/10 text-zinc-400 hover:text-zinc-600 dark:hover:text-zinc-200"
         >
           <X className="w-5 h-5" />
         </button>
 
-        {/* Modal Header (Exact typography from recording frame) */}
+        {/* Modal Header (Fluenta) */}
         <div className="mb-6">
-          <h2 className="text-2xl font-black italic tracking-tight">
-            TRACK<span className="text-orange-500">POST</span>
+          <h2 className="text-2xl font-extrabold tracking-tight">
+            Track <span className="text-indigo-400">Post</span>
           </h2>
-          <p className="text-[11px] font-extrabold tracking-wider text-zinc-400 uppercase mt-0.5">
-            APPEND DIRECTLY TO GOOGLE SHEETS
+          <p className="text-[11px] font-bold tracking-wider text-zinc-400 uppercase mt-0.5">
+            Schedule &amp; sync to Post Tracker
           </p>
         </div>
 
@@ -133,7 +131,7 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
             </div>
 
             <div>
-              <label className="block text-orange-500 uppercase tracking-wider mb-1.5 text-[10px]">
+              <label className="block text-indigo-400 uppercase tracking-wider mb-1.5 text-[10px]">
                 DAY (AUTO)
               </label>
               <div className={`w-full p-3 rounded-2xl border font-bold text-zinc-500 dark:text-zinc-400 ${
@@ -181,9 +179,9 @@ export default function TrackPostModal({ isOpen, onClose, onAddPost }) {
           <div className="pt-4">
             <button
               type="submit"
-              className="w-full py-3.5 rounded-2xl text-xs font-black uppercase tracking-wider bg-orange-500 hover:bg-orange-600 text-white shadow-xl shadow-orange-500/30 transition-all active:scale-98"
+              className="w-full py-3.5 rounded-2xl text-xs font-bold uppercase tracking-wider bg-indigo-600 hover:bg-indigo-700 text-white shadow-lg shadow-indigo-600/25 transition-all active:scale-98"
             >
-              ADD TO POST TRACKER
+              Add to Post Tracker
             </button>
           </div>
         </form>

@@ -29,3 +29,7 @@ Purpose: This dashboard will be used by a company to monitor **all internal oper
 4. **Frontend Integration**:
    - Replace `localStorage` persistence in `src/App.jsx` with API client hooks (`fetch` / React Query)
    - Keep both `Fluenta` (Light/Dark) and `Ember` UI themes intact while wiring every action to real backend endpoints.
+
+## Hosting Note
+- GitHub Pages (`https://yashutrash.github.io/synchronous-dashboard/`) is temporary for initial UI review.
+- When the backend + full monitoring functionality are added, we will migrate hosting to a full-stack platform (e.g., Railway, Render, Fly.io, VPS, or Vercel + managed Postgres).

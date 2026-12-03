@@ -28,8 +28,17 @@ import {
   Trash2,
   MessageSquare,
   Star,
-  Edit3
+  Edit3,
+  Activity,
+  LogOut,
+  Shield,
+  Sparkles,
+  Megaphone
 } from 'lucide-react';
+import CalendarEventsView from '../CalendarEventsView';
+import CampaignsAdsView from '../CampaignsAdsView';
+import AccessControlView from '../AccessControlView';
+import OverviewAnalyticsWidget from './OverviewAnalyticsWidget';
 
 export default function FluentaApp({ 
   tasks, 
@@ -46,6 +55,8 @@ export default function FluentaApp({
   onAddLeaveRequest,
   clients,
   onOpenClientModal,
+  onIncreaseClientProgress,
+  onDeliverClient,
   reels,
   onDeleteReel,
   onOpenReelModal,
@@ -53,13 +64,45 @@ export default function FluentaApp({
   onToggleAttendance,
   onOpenMemberModal,
   onDeleteMember,
-  onOpenChat
+  onOpenChat,
+  currentUser,
+  googleClientId = '',
+  adminUsers = [],
+  onCreateAdminUser,
+  onUpdateUserAccess,
+  onDeleteAdminUser,
+  backendOnline,
+  auditLogs = [],
+  calendarEvents = [],
+  onOpenEventModal,
+  onDeleteEvent,
+  adCampaigns = [],
+  adDailyLogs = [],
+  adFunnelRows = [],
+  appAcquisitionLogs = [],
+  onOpenCampaignModal,
+  onSaveCampaign,
+  onInlineUpdateCampaign,
+  onDeleteCampaign,
+  onAddDailyLog,
+  onUpdateDailyLog,
+  onDeleteDailyLog,
+  onUpdateFunnelRow,
+  onAddAcquisitionRow,
+  onUpdateAcquisitionRow,
+  onDeleteAcquisitionRow,
+  onRefreshData,
+  onLogout,
+  onOpenLogin
 }) {
   const [activeTab, setActiveTab] = useState('Overview');
   const isDark = fluentaTheme === 'dark';
 
   const [showNotifications, setShowNotifications] = useState(false);
+  const [showUserMenu, setShowUserMenu] = useState(false);
   const [showSearchBar, setShowSearchBar] = useState(false);
+  const [chartMode, setChartMode] = useState('week');
+  const [auditFilter, setAuditFilter] = useState('ALL');
   const [activeDeliverable, setActiveDeliverable] = useState('Intelexa Ai Video Campaign');
   const [searchQuery, setSearchQuery] = useState('');
   const [taskColumnFilter, setTaskColumnFilter] = useState('ALL');
@@ -67,6 +110,15 @@ export default function FluentaApp({
   const [reelCategoryFilter, setReelCategoryFilter] = useState('ALL');
   const [showLeaveForm, setShowLeaveForm] = useState(false);
   const [leaveForm, setLeaveForm] = useState({ user: 'VAASU', from: '', to: '', days: 1, reason: '' });
+  const [pendingCampaignView, setPendingCampaignView] = useState(null);
+
+  const navigateToTab = (tabId, { search = '', campaignView = null } = {}) => {
+    setActiveTab(tabId);
+    setSearchQuery(search);
+    if (campaignView) {
+      setPendingCampaignView(campaignView);
+    }
+  };
 
   // Client project execution levels with interactive +10% progress
   const [clientUnits, setClientUnits] = useState(clients);
@@ -76,6 +128,10 @@ export default function FluentaApp({
   }, [clients]);
 
   const handleIncreaseClientProgress = (id) => {
+    if (onIncreaseClientProgress) {
+      onIncreaseClientProgress(id);
+      return;
+    }
     setClientUnits(prev => prev.map(c => {
       if (c.id === id) {
         const next = Math.min(100, c.executionLevel + 10);
@@ -86,6 +142,10 @@ export default function FluentaApp({
   };
 
   const handleMarkClientDelivered = (id) => {
+    if (onDeliverClient) {
+      onDeliverClient(id);
+      return;
+    }
     setClientUnits(prev => prev.map(c => {
       if (c.id === id) {
         return { ...c, executionLevel: 100, status: 'DELIVERED' };
@@ -94,16 +154,31 @@ export default function FluentaApp({
     }));
   };
 
-  const navItems = [
-    { id: 'Overview', icon: Home },
-    { id: 'Team', icon: Users },
-    { id: 'Tasks', icon: CheckSquare },
-    { id: 'Post Tracker', icon: Calendar },
-    { id: 'Time Off', icon: Clock },
-    { id: 'Production HQ', icon: Film },
-    { id: 'Brand Sync', icon: Briefcase },
-    { id: 'Attendance', icon: UserCheck },
+  const hasPerm = (permKey) => {
+    if (!currentUser || currentUser.role === 'ADMIN') return true;
+    return Array.isArray(currentUser.permissions) && currentUser.permissions.includes(permKey);
+  };
+
+  const allNavItems = [
+    { id: 'Overview', icon: Home, perm: 'view_overview' },
+    { id: 'Calendar', icon: Calendar, perm: 'view_calendar' },
+    { id: 'Events', icon: Sparkles, perm: 'view_events' },
+    { id: 'Team', icon: Users, perm: 'view_team' },
+    { id: 'Tasks', icon: CheckSquare, perm: 'view_tasks' },
+    { id: 'Post Tracker', icon: BookOpen, perm: 'view_posts' },
+    { id: 'Campaigns / Ads', icon: Megaphone, perm: 'view_ads' },
+    { id: 'Time Off', icon: Clock, perm: 'view_timeoff' },
+    { id: 'Production HQ', icon: Film, perm: 'view_production' },
+    { id: 'Brand Sync', icon: Briefcase, perm: 'view_brandsync' },
+    { id: 'Attendance', icon: UserCheck, perm: 'view_attendance' },
+    { id: 'Audit Log', icon: Activity, perm: 'view_audit' },
+    { id: 'Access Control', icon: Shield, adminOnly: true }
   ];
+
+  const navItems = allNavItems.filter((item) => {
+    if (item.adminOnly) return currentUser?.role === 'ADMIN';
+    return hasPerm(item.perm);
+  });
 
   // Filtering helpers
   const q = searchQuery.toLowerCase().trim();
@@ -161,6 +236,105 @@ export default function FluentaApp({
   const brandsList = ['ALL', ...Array.from(new Set(posts.map(p => p.company)))];
   const reelCategories = ['ALL', 'AI AND AUTOMATION', 'SOCIAL MEDIA', 'SEO OPTIMIZATION'];
 
+  // Live-computed Velocity & Burndown Chart Data from DB records (tasks, posts, calendarEvents)
+  const velocityChart = React.useMemo(() => {
+    const parseDate = (raw) => {
+      if (!raw || typeof raw !== 'string') return null;
+      const s = raw.trim();
+      if (/^\d{4}-\d{2}-\d{2}$/.test(s)) {
+        const [y, m, d] = s.split('-').map(Number);
+        return new Date(y, m - 1, d);
+      }
+      const dmy = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+      if (dmy) return new Date(Number(dmy[3]), Number(dmy[2]) - 1, Number(dmy[1]));
+      const p = new Date(s);
+      return Number.isNaN(p.getTime()) ? null : p;
+    };
+
+    const labels = chartMode === 'week'
+      ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+      : Array.from({ length: 7 }, (_, i) => {
+          const d = new Date();
+          d.setMonth(d.getMonth() - (6 - i));
+          return d.toLocaleString('en-US', { month: 'short' });
+        });
+
+    const video = new Array(7).fill(0);
+    const design = new Array(7).fill(0);
+    const dev = new Array(7).fill(0);
+
+    const getBucket = (d) => {
+      if (!d) return null;
+      if (chartMode === 'week') return d.getDay();
+      const nowD = new Date();
+      const diffMonths = (nowD.getFullYear() - d.getFullYear()) * 12 + (nowD.getMonth() - d.getMonth());
+      const idx = 6 - diffMonths;
+      return idx >= 0 && idx < 7 ? idx : null;
+    };
+
+    for (const t of tasks) {
+      const idx = getBucket(parseDate(t.endDate || t.scheduledDate || t.startDate));
+      const b = idx !== null ? idx : 3;
+      const weight = t.column === 'COMPLETED' ? 3 : t.column === 'WORKING' ? 2 : 1;
+      if (t.category === 'CONTENT') video[b] += weight;
+      else if (t.category === 'DESIGN') design[b] += weight;
+      else dev[b] += weight;
+    }
+
+    for (const p of posts) {
+      const idx = getBucket(parseDate(p.date));
+      const b = idx !== null ? idx : 1;
+      video[b] += 1;
+      design[b] += 1;
+    }
+
+    for (const ev of calendarEvents) {
+      const idx = getBucket(parseDate(ev.eventDate));
+      if (idx !== null) dev[idx] += 2;
+    }
+
+    const totals = labels.map((_, i) => video[i] + design[i] + dev[i]);
+    const maxVal = Math.max(1, ...video, ...design, ...dev);
+    const maxTotal = Math.max(1, ...totals);
+
+    const toPoints = (arr) => arr.map((v, i) => ({
+      x: Math.round((i / 6) * 600),
+      y: Math.round(155 - (v / maxVal) * 120)
+    }));
+
+    const buildSmoothPath = (pts) => {
+      if (!pts.length) return '';
+      let d = `M ${pts[0].x} ${pts[0].y}`;
+      for (let i = 0; i < pts.length - 1; i++) {
+        const xc = (pts[i].x + pts[i + 1].x) / 2;
+        const yc = (pts[i].y + pts[i + 1].y) / 2;
+        d += ` Q ${pts[i].x} ${pts[i].y}, ${xc} ${yc}`;
+      }
+      const last = pts[pts.length - 1];
+      d += ` T ${last.x} ${last.y}`;
+      return d;
+    };
+
+    const designPts = toPoints(design);
+    const videoPts = toPoints(video);
+    const devPts = toPoints(dev);
+    const designPath = buildSmoothPath(designPts);
+    const peakIdx = totals.indexOf(Math.max(...totals));
+
+    return {
+      labels,
+      totals,
+      pcts: totals.map((t) => Math.round((t / maxTotal) * 100)),
+      videoPath: buildSmoothPath(videoPts),
+      designPath,
+      designAreaPath: `${designPath} L 600 180 L 0 180 Z`,
+      devPath: buildSmoothPath(devPts),
+      peakPoint: designPts[peakIdx] || { x: 300, y: 60 },
+      peakTotal: totals[peakIdx] || 0,
+      peakLabel: labels[peakIdx] || ''
+    };
+  }, [tasks, posts, calendarEvents, chartMode]);
+
   return (
     <div className={`p-5 sm:p-7 min-h-[860px] flex flex-col gap-5 transition-colors duration-300 ${
       isDark ? 'bg-[#100e1b] text-white' : 'bg-[#f4f5fa] text-zinc-900'
@@ -177,25 +351,17 @@ export default function FluentaApp({
         </div>
 
         {/* Center Segmented Capsule Navbar */}
-        <div className={`flex items-center p-1.5 rounded-full border shadow-sm overflow-x-auto no-scrollbar max-w-full ${
+        <div className={`flex items-center gap-0.5 p-1 rounded-full border shadow-sm overflow-x-auto no-scrollbar min-w-0 ${
           isDark ? 'bg-[#1d1c2a] border-white/10' : 'bg-white border-black/5'
         }`}>
-          {[
-            'Overview', 
-            'Team', 
-            'Tasks', 
-            'Post Tracker', 
-            'Time Off', 
-            'Production HQ', 
-            'Brand Sync', 
-            'Attendance'
-          ].map((tab) => {
+          {navItems.map((item) => {
+            const tab = item.id;
             const isActive = activeTab === tab;
             return (
               <button
                 key={tab}
                 onClick={() => setActiveTab(tab)}
-                className={`px-4 py-2 rounded-full text-xs font-bold transition-all whitespace-nowrap ${
+                className={`px-2.5 xl:px-3 py-1.5 rounded-full text-[11px] xl:text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
                   isActive
                     ? (isDark ? 'bg-white text-zinc-950 shadow-md' : 'bg-[#19181d] text-white shadow-sm')
                     : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-white'
@@ -251,14 +417,71 @@ export default function FluentaApp({
               )}
             </button>
 
-            <div className="w-9 h-9 rounded-full overflow-hidden ring-2 ring-white dark:ring-[#100e1b]">
-              <img 
-                src="https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=100&auto=format&fit=crop&q=80" 
-                alt="Admin" 
-                className="w-full h-full object-cover"
-              />
-            </div>
+            <button
+              onClick={() => { setShowUserMenu(prev => !prev); setShowNotifications(false); }}
+              className={`w-9 h-9 rounded-full ring-2 ring-white dark:ring-[#100e1b] relative cursor-pointer flex items-center justify-center text-xs font-extrabold text-white shadow-md ${
+                currentUser?.avatarBg || 'bg-indigo-600'
+              }`}
+              title={currentUser ? `${currentUser.name} (${currentUser.role})` : 'Account'}
+            >
+              {currentUser?.avatar || currentUser?.name?.charAt(0)?.toUpperCase() || 'A'}
+            </button>
           </div>
+
+          {/* User Profile & Session Menu Popover */}
+          {showUserMenu && (
+            <div className={`absolute right-0 top-14 w-72 rounded-3xl border shadow-2xl p-4 z-50 animate-in fade-in-50 zoom-in-95 ${
+              isDark ? 'bg-[#1d1c2c] border-white/10 text-white' : 'bg-white border-black/5 text-zinc-900'
+            }`}>
+              <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-white/5">
+                <div>
+                  <div className="text-sm font-extrabold">{currentUser?.name || 'Admin (Offline)'}</div>
+                  <div className="text-[11px] text-zinc-400">{currentUser?.email || 'Static preview mode'}</div>
+                </div>
+                <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-400 border border-indigo-500/20">
+                  {currentUser?.role || 'PREVIEW'}
+                </span>
+              </div>
+
+              <div className="py-2.5 flex items-center justify-between text-xs">
+                <span className="text-zinc-400">Database Sync</span>
+                <span className={`font-bold flex items-center gap-1.5 ${backendOnline ? 'text-emerald-500' : 'text-amber-500'}`}>
+                  <span className={`w-2 h-2 rounded-full ${backendOnline ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`} />
+                  {backendOnline ? 'Live Connected' : 'Local Fallback'}
+                </span>
+              </div>
+
+              <div className="pt-2 border-t border-zinc-100 dark:border-white/5 flex flex-col gap-1.5">
+                {(!currentUser || currentUser.role === 'ADMIN') && (
+                  <button
+                    onClick={() => { setActiveTab('Access Control'); setShowUserMenu(false); }}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left hover:bg-zinc-100 dark:hover:bg-white/5 flex items-center gap-2"
+                  >
+                    <Shield className="w-3.5 h-3.5 text-emerald-500" />
+                    <span>Access Control &amp; Google IDs</span>
+                  </button>
+                )}
+                {hasPerm('view_audit') && (
+                  <button
+                    onClick={() => { setActiveTab('Audit Log'); setShowUserMenu(false); }}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left hover:bg-zinc-100 dark:hover:bg-white/5 flex items-center gap-2"
+                  >
+                    <Activity className="w-3.5 h-3.5 text-purple-500" />
+                    <span>View Company Audit Log</span>
+                  </button>
+                )}
+                {onLogout && (
+                  <button
+                    onClick={() => { setShowUserMenu(false); onLogout(); }}
+                    className="w-full px-3 py-2 rounded-xl text-xs font-bold text-left text-rose-500 hover:bg-rose-500/10 flex items-center gap-2"
+                  >
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>{currentUser ? 'Sign Out / Switch User' : 'Sign In'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+          )}
 
           {/* Custom Notifications Popover (replaces native browser alert) */}
           {showNotifications && (
@@ -407,76 +630,63 @@ export default function FluentaApp({
                     </button>
                   </div>
 
-                  {/* Deliverable Cards matching frame_17s & frame_18s exact palette */}
+                  {/* Live Deliverable Cards computed from Brand Sync clients */}
                   <div className="space-y-3">
-                    {/* Card 1: Intelexa Ai (Royal Purple #3c3072 / #d4ccfc) */}
-                    <div 
-                      onClick={() => setActiveDeliverable('Intelexa Ai Video Campaign')}
-                      className={`p-5 rounded-2xl cursor-pointer transition-all ${
-                        isDark ? 'bg-[#3c3072] text-white' : 'bg-[#d8d3f8] text-zinc-900'
-                      } ${activeDeliverable === 'Intelexa Ai Video Campaign' ? 'ring-2 ring-purple-400' : 'opacity-95 hover:opacity-100'}`}
-                    >
-                      <div className="flex items-center justify-between text-xs mb-2">
-                        <span className={`font-bold tracking-wider uppercase text-[10px] ${isDark ? 'text-purple-200' : 'text-purple-900/70'}`}>BRAND SYNC MATRIX</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isDark ? 'bg-white/20 text-white' : 'bg-white/70 text-purple-950'}`}>LIVE</span>
-                      </div>
-                      <h3 className="font-extrabold text-base leading-snug">Intelexa Ai Video Campaign</h3>
-                      <p className={`text-xs mt-1 ${isDark ? 'text-purple-200/80' : 'text-purple-950/70'}`}>Lead: Harshit • Budget: $8,500</p>
-                      
-                      <div className="mt-4 flex items-center justify-between text-xs">
-                        <span className={`font-semibold ${isDark ? 'text-purple-200' : 'text-purple-950/80'}`}>Execution</span>
-                        <span className="font-bold font-mono">75%</span>
-                      </div>
-                      <div className={`w-full h-1.5 rounded-full overflow-hidden mt-1.5 ${isDark ? 'bg-white/20' : 'bg-purple-950/15'}`}>
-                        <div className={`w-3/4 h-full rounded-full ${isDark ? 'bg-purple-300' : 'bg-purple-700'}`} />
-                      </div>
-                    </div>
+                    {clientUnits.slice(0, 3).map((proj, idx) => {
+                      const styles = [
+                        {
+                          wrap: isDark ? 'bg-[#3c3072] text-white' : 'bg-[#d8d3f8] text-zinc-900',
+                          ring: 'ring-purple-400',
+                          sub: isDark ? 'text-purple-200' : 'text-purple-900/70',
+                          meta: isDark ? 'text-purple-200/80' : 'text-purple-950/70',
+                          badge: isDark ? 'bg-white/20 text-white' : 'bg-white/70 text-purple-950',
+                          track: isDark ? 'bg-white/20' : 'bg-purple-950/15',
+                          bar: isDark ? 'bg-purple-300' : 'bg-purple-700'
+                        },
+                        {
+                          wrap: isDark ? 'bg-[#253b6a] text-white' : 'bg-[#cde2fa] text-zinc-900',
+                          ring: 'ring-cyan-400',
+                          sub: isDark ? 'text-cyan-200' : 'text-sky-900/70',
+                          meta: isDark ? 'text-cyan-200/80' : 'text-sky-950/70',
+                          badge: isDark ? 'bg-white/20 text-white' : 'bg-white/70 text-sky-950',
+                          track: isDark ? 'bg-white/20' : 'bg-sky-950/15',
+                          bar: isDark ? 'bg-cyan-300' : 'bg-sky-700'
+                        },
+                        {
+                          wrap: isDark ? 'bg-[#254b34] text-white' : 'bg-[#d4f5d6] text-zinc-900',
+                          ring: 'ring-emerald-400',
+                          sub: isDark ? 'text-emerald-200' : 'text-emerald-900/70',
+                          meta: isDark ? 'text-emerald-200/80' : 'text-emerald-950/70',
+                          badge: isDark ? 'bg-white/20 text-white' : 'bg-white/70 text-emerald-950',
+                          track: isDark ? 'bg-white/20' : 'bg-emerald-950/15',
+                          bar: isDark ? 'bg-emerald-300' : 'bg-emerald-700'
+                        }
+                      ][idx % 3];
+                      return (
+                        <div
+                          key={proj.id}
+                          onClick={() => setActiveDeliverable(proj.name)}
+                          className={`p-5 rounded-2xl cursor-pointer transition-all ${styles.wrap} ${
+                            activeDeliverable === proj.name ? `ring-2 ${styles.ring}` : 'opacity-95 hover:opacity-100'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between text-xs mb-2">
+                            <span className={`font-bold tracking-wider uppercase text-[10px] ${styles.sub}`}>{proj.type}</span>
+                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${styles.badge}`}>{proj.status}</span>
+                          </div>
+                          <h3 className="font-extrabold text-base leading-snug">{proj.name}</h3>
+                          <p className={`text-xs mt-1 ${styles.meta}`}>Lead: {proj.lead} • Budget: {proj.budget}</p>
 
-                    {/* Card 2: Boxes display (Petrol Slate #253b6a / #cce3fa) */}
-                    <div 
-                      onClick={() => setActiveDeliverable('Boxes display & Packaging 3D')}
-                      className={`p-5 rounded-2xl cursor-pointer transition-all ${
-                        isDark ? 'bg-[#253b6a] text-white' : 'bg-[#cde2fa] text-zinc-900'
-                      } ${activeDeliverable === 'Boxes display & Packaging 3D' ? 'ring-2 ring-cyan-400' : 'opacity-95 hover:opacity-100'}`}
-                    >
-                      <div className="flex items-center justify-between text-xs mb-2">
-                        <span className={`font-bold tracking-wider uppercase text-[10px] ${isDark ? 'text-cyan-200' : 'text-sky-900/70'}`}>SYN-102 DELIVERABLE</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isDark ? 'bg-white/20 text-white' : 'bg-white/70 text-sky-950'}`}>WORKING</span>
-                      </div>
-                      <h3 className="font-extrabold text-base leading-snug">Boxes display & Packaging 3D</h3>
-                      <p className={`text-xs mt-1 ${isDark ? 'text-cyan-200/80' : 'text-sky-950/70'}`}>Assignee: Vaishnavi • Due: 28-06-2026</p>
-
-                      <div className="mt-4 flex items-center justify-between text-xs">
-                        <span className={`font-semibold ${isDark ? 'text-cyan-200' : 'text-sky-950/80'}`}>Output Delivery</span>
-                        <span className="font-bold font-mono">42%</span>
-                      </div>
-                      <div className={`w-full h-1.5 rounded-full overflow-hidden mt-1.5 ${isDark ? 'bg-white/20' : 'bg-sky-950/15'}`}>
-                        <div className={`w-[42%] h-full rounded-full ${isDark ? 'bg-cyan-300' : 'bg-sky-700'}`} />
-                      </div>
-                    </div>
-
-                    {/* Card 3: Bworth Poster (Forest Green #254b34 / #d1f4d3) */}
-                    <div 
-                      onClick={() => setActiveDeliverable('make a poster for bworth')}
-                      className={`p-5 rounded-2xl cursor-pointer transition-all ${
-                        isDark ? 'bg-[#254b34] text-white' : 'bg-[#d4f5d6] text-zinc-900'
-                      } ${activeDeliverable === 'make a poster for bworth' ? 'ring-2 ring-emerald-400' : 'opacity-95 hover:opacity-100'}`}
-                    >
-                      <div className="flex items-center justify-between text-xs mb-2">
-                        <span className={`font-bold tracking-wider uppercase text-[10px] ${isDark ? 'text-emerald-200' : 'text-emerald-900/70'}`}>SYN-103 CREATIVE</span>
-                        <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${isDark ? 'bg-white/20 text-white' : 'bg-white/70 text-emerald-950'}`}>IN REVIEW</span>
-                      </div>
-                      <h3 className="font-extrabold text-base leading-snug">make a poster for bworth</h3>
-                      <p className={`text-xs mt-1 ${isDark ? 'text-emerald-200/80' : 'text-emerald-950/70'}`}>Assignee: Shash • Ready for Print</p>
-
-                      <div className="mt-4 flex items-center justify-between text-xs">
-                        <span className={`font-semibold ${isDark ? 'text-emerald-200' : 'text-emerald-950/80'}`}>Review Approval</span>
-                        <span className="font-bold font-mono">84%</span>
-                      </div>
-                      <div className={`w-full h-1.5 rounded-full overflow-hidden mt-1.5 ${isDark ? 'bg-white/20' : 'bg-emerald-950/15'}`}>
-                        <div className={`w-[84%] h-full rounded-full ${isDark ? 'bg-emerald-300' : 'bg-emerald-700'}`} />
-                      </div>
-                    </div>
+                          <div className="mt-4 flex items-center justify-between text-xs">
+                            <span className={`font-semibold ${styles.sub}`}>Execution</span>
+                            <span className="font-bold font-mono">{proj.executionLevel}%</span>
+                          </div>
+                          <div className={`w-full h-1.5 rounded-full overflow-hidden mt-1.5 ${styles.track}`}>
+                            <div className={`h-full rounded-full transition-all duration-500 ${styles.bar}`} style={{ width: `${proj.executionLevel}%` }} />
+                          </div>
+                        </div>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -492,103 +702,18 @@ export default function FluentaApp({
                 </div>
               </div>
 
-              {/* Right Column: Multi-Line Wave Velocity Curve & Performance (8 cols) */}
+              {/* Right Column: Interactive Multi-View Workspace Analytics (8 cols) */}
               <div className="lg:col-span-8 space-y-5">
-                {/* SVG Velocity Curve Card */}
-                <div className={`p-6 rounded-3xl border shadow-xl relative overflow-hidden ${
-                  isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5'
-                }`}>
-                  <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
-                    <div>
-                      <h2 className="text-lg font-extrabold tracking-tight">Delivery Velocity & Burndown</h2>
-                      <p className="text-xs text-zinc-400">Campaign output trajectories over 7 broadcast windows</p>
-                    </div>
-
-                    <div className="flex items-center gap-3">
-                      <div className="flex items-center gap-3 text-xs font-semibold">
-                        <span className="inline-flex items-center gap-1.5 text-zinc-400">
-                          <span className="w-2.5 h-2.5 rounded-full bg-sky-400" />
-                          <span>Video</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 text-zinc-400">
-                          <span className="w-2.5 h-2.5 rounded-full bg-purple-500" />
-                          <span>Design</span>
-                        </span>
-                        <span className="inline-flex items-center gap-1.5 text-zinc-400">
-                          <span className="w-2.5 h-2.5 rounded-full bg-pink-500" />
-                          <span>Dev</span>
-                        </span>
-                      </div>
-
-                      <div className={`flex items-center p-1 rounded-full text-[11px] font-bold border ${
-                        isDark ? 'bg-[#13141c] border-white/5' : 'bg-zinc-100 border-zinc-200'
-                      }`}>
-                        <button className="px-3 py-1 rounded-full bg-white dark:bg-white/10 shadow-sm font-bold">Week</button>
-                        <button className="px-3 py-1 rounded-full text-zinc-400">Month</button>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Multi-Line Wavy SVG Curve */}
-                  <div className="h-48 sm:h-56 w-full relative">
-                    <svg className="w-full h-full" viewBox="0 0 600 180" preserveAspectRatio="none">
-                      <defs>
-                        <linearGradient id="purpleGradFluenta" x1="0%" y1="0%" x2="0%" y2="100%">
-                          <stop offset="0%" stopColor="#a855f7" stopOpacity="0.35" />
-                          <stop offset="100%" stopColor="#a855f7" stopOpacity="0.0" />
-                        </linearGradient>
-                      </defs>
-
-                      {/* Purple Filled Area */}
-                      <path
-                        d="M 0 140 Q 150 120 320 60 T 600 35 L 600 180 L 0 180 Z"
-                        fill="url(#purpleGradFluenta)"
-                      />
-
-                      {/* Video Line (Sky Blue) */}
-                      <path
-                        d="M 0 130 Q 150 110 300 80 T 600 40"
-                        fill="none"
-                        stroke="#38bdf8"
-                        strokeWidth="3"
-                      />
-
-                      {/* Design Line (Purple) */}
-                      <path
-                        d="M 0 140 Q 150 120 320 60 T 600 35"
-                        fill="none"
-                        stroke="#a855f7"
-                        strokeWidth="3.5"
-                      />
-
-                      {/* Dev Line (Pink) */}
-                      <path
-                        d="M 0 145 Q 160 130 330 75 T 600 45"
-                        fill="none"
-                        stroke="#ec4899"
-                        strokeWidth="2.5"
-                      />
-
-                      <circle cx="320" cy="60" r="5" fill="#a855f7" className="animate-ping" />
-                      <circle cx="320" cy="60" r="5" fill="#ffffff" />
-                    </svg>
-                  </div>
-
-                  {/* Day Progress Indicators Under Chart */}
-                  <div className="grid grid-cols-7 gap-2 pt-2 border-t border-zinc-100 dark:border-white/5 text-center">
-                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day, i) => (
-                      <div key={day} className="space-y-1.5">
-                        <span className="text-[10px] font-bold text-zinc-400">{day}</span>
-                        <div className="w-full h-1 rounded-full bg-zinc-200 dark:bg-zinc-800 overflow-hidden">
-                          <div 
-                            className="h-full bg-emerald-500 rounded-full"
-                            style={{ width: `${[40, 60, 80, 95, 70, 50, 30][i]}%` }}
-                          />
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                </div>
+                <OverviewAnalyticsWidget
+                  tasks={tasks}
+                  posts={posts}
+                  reels={reels}
+                  members={members}
+                  adCampaigns={adCampaigns}
+                  clients={clientUnits}
+                  isDark={isDark}
+                  onNavigateTab={navigateToTab}
+                />
 
                 {/* Bottom Row: Active Tasks Progress & Team Leaderboard */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
@@ -610,28 +735,33 @@ export default function FluentaApp({
                     </div>
 
                     <div className="space-y-3">
-                      {[
-                        { title: 'Intelexa Ai Video Campaign', pct: 75, icon: '🎥' },
-                        { title: 'Boxes display & Packaging 3D', pct: 42, icon: '📦' },
-                        { title: 'make a poster for bworth', pct: 84, icon: '🎨' },
-                        { title: 'Brands featuring post', pct: 31, icon: '📱' },
-                      ].map((item, idx) => (
-                        <div key={idx} className="flex items-center gap-3">
-                          <span className="w-7 h-7 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-xs">
-                            {item.icon}
-                          </span>
-                          <div className="flex-1">
-                            <div className="text-xs font-semibold leading-tight">{item.title}</div>
-                            <div className="w-full h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden mt-1">
-                              <div 
-                                className="h-full bg-purple-500 rounded-full" 
-                                style={{ width: `${item.pct}%` }} 
-                              />
+                      {tasks.slice(0, 4).map((t) => {
+                        const pct = t.column === 'COMPLETED' ? 100 : t.column === 'WORKING' ? 55 : 15;
+                        const icon = t.category === 'CONTENT' ? '🎥' : t.category === 'DESIGN' ? '🎨' : t.category === 'TECH' ? '⚡' : '📦';
+                        return (
+                          <div
+                            key={t.id}
+                            onClick={() => setActiveTab('Tasks')}
+                            className="flex items-center gap-3 cursor-pointer hover:opacity-85 transition-opacity"
+                          >
+                            <span className="w-7 h-7 rounded-xl bg-zinc-100 dark:bg-zinc-800 flex items-center justify-center text-xs">
+                              {icon}
+                            </span>
+                            <div className="flex-1 min-w-0">
+                              <div className="text-xs font-semibold leading-tight truncate">{t.title}</div>
+                              <div className="w-full h-1.5 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden mt-1">
+                                <div 
+                                  className={`h-full rounded-full transition-all duration-500 ${
+                                    pct === 100 ? 'bg-emerald-500' : pct >= 50 ? 'bg-purple-500' : 'bg-amber-500'
+                                  }`}
+                                  style={{ width: `${pct}%` }} 
+                                />
+                              </div>
                             </div>
+                            <span className="text-xs font-mono font-bold">{pct}%</span>
                           </div>
-                          <span className="text-xs font-mono font-bold">{item.pct}%</span>
-                        </div>
-                      ))}
+                        );
+                      })}
                     </div>
                   </div>
 
@@ -653,7 +783,7 @@ export default function FluentaApp({
                     </div>
 
                     <div className="space-y-3">
-                      {members.slice(0, 4).map((m, idx) => (
+                      {[...members].sort((a, b) => b.score - a.score).slice(0, 4).map((m) => (
                         <div key={m.id} className="flex items-center justify-between">
                           <div className="flex items-center gap-2.5">
                             <div className={`w-8 h-8 rounded-xl flex items-center justify-center text-xs font-bold text-white shadow-sm ${m.avatarBg}`}>
@@ -689,13 +819,15 @@ export default function FluentaApp({
                 <p className="text-xs text-zinc-400 mt-1">Individual performance rates, active tasks, and member scores</p>
               </div>
 
-              <button
-                onClick={onOpenMemberModal}
-                className="px-4 py-2 rounded-full text-xs font-bold bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-md flex items-center gap-1.5"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>Add Member</span>
-              </button>
+              {currentUser?.role === 'ADMIN' && (
+                <button
+                  onClick={onOpenMemberModal}
+                  className="px-4 py-2 rounded-full text-xs font-bold bg-zinc-950 text-white dark:bg-white dark:text-zinc-950 shadow-md flex items-center gap-1.5"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Add Member</span>
+                </button>
+              )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
@@ -721,13 +853,15 @@ export default function FluentaApp({
                         </div>
                       </div>
 
-                      <button
-                        onClick={() => onDeleteMember(m.id)}
-                        className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
-                        title="Delete Member"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                      {currentUser?.role === 'ADMIN' && (
+                        <button
+                          onClick={() => onDeleteMember(m.id)}
+                          className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-500 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                          title="Delete Member"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
 
                     <div className="mb-4">
@@ -767,8 +901,32 @@ export default function FluentaApp({
                     </div>
                   </div>
 
-                  <div className="pt-3 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between">
-                    <span className="text-xs text-zinc-400">Intern ID #{m.id}</span>
+                  <div className="pt-3 border-t border-zinc-100 dark:border-white/5 flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1.5">
+                      {(() => {
+                        const att = attendance.find((a) => a.name.toLowerCase() === m.name.toLowerCase());
+                        const isPresent = att?.status === 'PRESENT';
+                        return (
+                          <button
+                            onClick={() => navigateToTab('Attendance', { search: m.name })}
+                            title="View in Attendance"
+                            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border transition-colors ${
+                              isPresent
+                                ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/20'
+                                : 'bg-zinc-500/10 text-zinc-400 border-zinc-500/20 hover:text-zinc-200'
+                            }`}
+                          >
+                            {att?.status || 'OFFLINE'}
+                          </button>
+                        );
+                      })()}
+                      <button
+                        onClick={() => navigateToTab('Tasks', { search: m.name })}
+                        className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-400 border border-indigo-500/20 hover:bg-indigo-500/20"
+                      >
+                        View Tasks
+                      </button>
+                    </div>
                     <button 
                       onClick={() => onOpenTaskModal({ assignee: m.name })}
                       className="px-3 py-1 rounded-full text-xs font-bold bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700"
@@ -1381,7 +1539,14 @@ export default function FluentaApp({
                       </div>
                       <div>
                         <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Lead</span>
-                        <strong className="text-zinc-500 dark:text-zinc-300">{proj.lead}</strong>
+                        <button
+                          type="button"
+                          onClick={() => navigateToTab('Team', { search: proj.lead })}
+                          className="font-bold text-indigo-400 hover:underline text-left"
+                          title={`Open ${proj.lead} in Team`}
+                        >
+                          {proj.lead}
+                        </button>
                       </div>
                       <div>
                         <span className="text-[10px] text-zinc-400 uppercase font-semibold block">Execution</span>
@@ -1389,12 +1554,55 @@ export default function FluentaApp({
                       </div>
                     </div>
 
-                    <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden mb-4">
+                    <div className="w-full h-2 rounded-full bg-zinc-100 dark:bg-zinc-800 overflow-hidden mb-3">
                       <div 
                         className="h-full rounded-full bg-indigo-600 transition-all duration-500"
                         style={{ width: `${proj.executionLevel}%` }}
                       />
                     </div>
+
+                    {/* Valid Cross-Tab Links for this Brand */}
+                    {(() => {
+                      const brandToken = proj.name.split(/[\s-]+/)[0].toLowerCase();
+                      const matchKey = brandToken === 'seeme1' ? 'seemee' : brandToken;
+                      const linkedAds = adCampaigns.filter((a) => a.clientName.toLowerCase().includes(matchKey));
+                      const linkedTasks = tasks.filter((t) => t.title.toLowerCase().includes(matchKey));
+                      const linkedPosts = posts.filter((p) => p.company.toLowerCase().includes(matchKey));
+                      if (linkedAds.length === 0 && linkedTasks.length === 0 && linkedPosts.length === 0) return null;
+                      return (
+                        <div className="flex flex-wrap gap-1.5 mb-3">
+                          {linkedAds.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => navigateToTab('Campaigns / Ads', {
+                                campaignView: { type: 'company', key: linkedAds[0].clientName }
+                              })}
+                              className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-400 border border-purple-500/20 hover:bg-purple-500/25"
+                            >
+                              {linkedAds.length} Ads ↗
+                            </button>
+                          )}
+                          {linkedTasks.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => navigateToTab('Tasks', { search: matchKey })}
+                              className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-sky-500/15 text-sky-400 border border-sky-500/20 hover:bg-sky-500/25"
+                            >
+                              {linkedTasks.length} Tasks ↗
+                            </button>
+                          )}
+                          {linkedPosts.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => navigateToTab('Post Tracker', { search: matchKey })}
+                              className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/25"
+                            >
+                              {linkedPosts.length} Posts ↗
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex items-center justify-between pt-3 border-t border-zinc-100 dark:border-white/5">
@@ -1508,6 +1716,162 @@ export default function FluentaApp({
                   ))}
                 </tbody>
               </table>
+            </div>
+          </div>
+        )}
+        {/* =================================================== */}
+        {/* VIEW: CALENDAR & EVENTS                             */}
+        {/* =================================================== */}
+        {(activeTab === 'Calendar' || activeTab === 'Events') && (
+          <CalendarEventsView
+            mode={activeTab === 'Events' ? 'events' : 'calendar'}
+            theme="fluenta"
+            isDark={isDark}
+            searchQuery={searchQuery}
+            calendarEvents={calendarEvents}
+            tasks={tasks}
+            posts={posts}
+            timeOffList={timeOffList}
+            clients={clientUnits}
+            adCampaigns={adCampaigns}
+            onOpenEventModal={onOpenEventModal}
+            onDeleteEvent={onDeleteEvent}
+            onOpenTaskModal={onOpenTaskModal}
+            onOpenCampaignModal={onOpenCampaignModal}
+          />
+        )}
+
+        {/* =================================================== */}
+        {/* VIEW: CAMPAIGNS / ADS                               */}
+        {/* =================================================== */}
+        {activeTab === 'Campaigns / Ads' && (
+          <CampaignsAdsView
+            adCampaigns={adCampaigns}
+            adDailyLogs={adDailyLogs}
+            adFunnelRows={adFunnelRows}
+            appAcquisitionLogs={appAcquisitionLogs}
+            tasks={tasks}
+            posts={posts}
+            reels={reels}
+            clients={clientUnits}
+            calendarEvents={calendarEvents}
+            initialSelectedView={pendingCampaignView}
+            onClearInitialView={() => setPendingCampaignView(null)}
+            onNavigateTab={navigateToTab}
+            isDark={isDark}
+            searchQuery={searchQuery}
+            onOpenCampaignModal={onOpenCampaignModal}
+            onSaveCampaign={onSaveCampaign}
+            onInlineUpdateCampaign={onInlineUpdateCampaign}
+            onDeleteCampaign={onDeleteCampaign}
+            onAddDailyLog={onAddDailyLog}
+            onUpdateDailyLog={onUpdateDailyLog}
+            onDeleteDailyLog={onDeleteDailyLog}
+            onUpdateFunnelRow={onUpdateFunnelRow}
+            onAddAcquisitionRow={onAddAcquisitionRow}
+            onUpdateAcquisitionRow={onUpdateAcquisitionRow}
+            onDeleteAcquisitionRow={onDeleteAcquisitionRow}
+          />
+        )}
+
+        {/* =================================================== */}
+        {/* VIEW: ACCESS CONTROL & GOOGLE ALLOWLIST (ADMIN)     */}
+        {/* =================================================== */}
+        {activeTab === 'Access Control' && currentUser?.role === 'ADMIN' && (
+          <AccessControlView
+            adminUsers={adminUsers}
+            auditLogs={auditLogs}
+            currentUser={currentUser}
+            isDark={isDark}
+            googleClientId={googleClientId}
+            onCreateAdminUser={onCreateAdminUser}
+            onUpdateUserAccess={onUpdateUserAccess}
+            onDeleteAdminUser={onDeleteAdminUser}
+          />
+        )}
+
+        {/* =================================================== */}
+        {/* VIEW 9: COMPANY AUDIT LOG (LIVE MONITORING)         */}
+        {/* =================================================== */}
+        {activeTab === 'Audit Log' && (
+          <div className="space-y-6 animate-in fade-in-50 duration-300">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <h1 className="text-3xl font-extrabold tracking-tight">Company Audit Log</h1>
+                <p className="text-xs text-zinc-400 mt-1">Real-time activity trail across all team members, tasks, attendance, and approvals</p>
+              </div>
+
+              <div className="flex items-center gap-3">
+                <div className={`flex items-center p-1 rounded-full border overflow-x-auto ${
+                  isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-zinc-200'
+                }`}>
+                  {['ALL', 'TASK', 'ATTENDANCE', 'TIMEOFF', 'CLIENT', 'MEMBER', 'AUTH'].map(cat => (
+                    <button
+                      key={cat}
+                      onClick={() => setAuditFilter(cat)}
+                      className={`px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap ${
+                        auditFilter === cat ? (isDark ? 'bg-white text-zinc-950 font-bold' : 'bg-[#19181d] text-white font-bold') : 'text-zinc-400'
+                      }`}
+                    >
+                      {cat}
+                    </button>
+                  ))}
+                </div>
+
+                {onRefreshData && (
+                  <button
+                    onClick={onRefreshData}
+                    className="px-4 py-2 rounded-full text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white shadow-md flex items-center gap-1.5"
+                  >
+                    <RotateCw className="w-3.5 h-3.5" />
+                    <span>Refresh</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className={`rounded-3xl border shadow-xl overflow-hidden ${
+              isDark ? 'bg-[#1d1c2c] border-white/5' : 'bg-white border-black/5'
+            }`}>
+              {auditLogs.length === 0 ? (
+                <div className="p-10 text-center text-xs text-zinc-400">
+                  {backendOnline
+                    ? 'No audit events recorded yet.'
+                    : 'Connect to the backend server to view live company audit logs.'}
+                </div>
+              ) : (
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-zinc-100 dark:border-white/5 text-[10px] text-zinc-400 font-bold uppercase tracking-wider">
+                      <th className="py-4 px-6">Actor</th>
+                      <th className="py-4 px-6">Role</th>
+                      <th className="py-4 px-6">Action</th>
+                      <th className="py-4 px-6">Entity</th>
+                      <th className="py-4 px-6">Details</th>
+                      <th className="py-4 px-6 text-right">Timestamp</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-zinc-100 dark:divide-white/5 font-medium">
+                    {auditLogs
+                      .filter(l => auditFilter === 'ALL' || l.entity_type === auditFilter)
+                      .filter(l => !q || l.actor_name?.toLowerCase().includes(q) || l.details?.toLowerCase().includes(q) || l.action?.toLowerCase().includes(q))
+                      .map((log) => (
+                        <tr key={log.id} className="hover:bg-zinc-50 dark:hover:bg-white/[0.02] transition-colors">
+                          <td className="py-3.5 px-6 font-bold">{log.actor_name}</td>
+                          <td className="py-3.5 px-6">
+                            <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-500/10 text-indigo-500">
+                              {log.actor_role}
+                            </span>
+                          </td>
+                          <td className="py-3.5 px-6 font-mono text-[11px] text-purple-500 font-bold">{log.action}</td>
+                          <td className="py-3.5 px-6 text-zinc-400">{log.entity_type}</td>
+                          <td className="py-3.5 px-6 max-w-md truncate">{log.details}</td>
+                          <td className="py-3.5 px-6 text-right font-mono text-[11px] text-zinc-400">{log.created_at}</td>
+                        </tr>
+                      ))}
+                  </tbody>
+                </table>
+              )}
             </div>
           </div>
         )}

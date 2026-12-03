@@ -1,0 +1,560 @@
+import { DatabaseSync } from 'node:sqlite';
+import pg from 'pg';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import bcrypt from 'bcryptjs';
+import {
+  initialMembers,
+  initialTasks,
+  initialPosts,
+  initialTimeOff,
+  initialReels,
+  initialClients,
+  initialAttendance
+} from '../src/data/initialData.js';
+import { initialAdCampaigns } from './seedCampaigns.js';
+import { initialSeemeeFunnel, initialDailyTrackers, initialAppAcquisition } from './seedAdSheets.js';
+import { ALL_PERMISSIONS, ROLE_PRESETS } from '../src/constants/permissions.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+
+export const isPostgres = Boolean(process.env.DATABASE_URL);
+export const dbType = isPostgres ? 'postgres' : 'sqlite';
+
+let sqliteDb = null;
+let pgPool = null;
+
+if (isPostgres) {
+  pgPool = new pg.Pool({
+    connectionString: process.env.DATABASE_URL,
+    ssl: process.env.DATABASE_SSL === 'false' ? false : { rejectUnauthorized: false }
+  });
+} else {
+  const dataDir = path.join(__dirname, 'data');
+  if (!fs.existsSync(dataDir)) {
+    fs.mkdirSync(dataDir, { recursive: true });
+  }
+  const dbPath = process.env.DB_PATH || path.join(dataDir, 'synchronous.db');
+  sqliteDb = new DatabaseSync(dbPath);
+  sqliteDb.exec('PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;');
+}
+
+// Convert SQLite '?' placeholders to Postgres '$1, $2, ...'
+function formatSql(sql) {
+  if (!isPostgres) return sql;
+  let i = 0;
+  return sql.replace(/\?/g, () => `$${++i}`);
+}
+
+export async function queryAll(sql, params = []) {
+  if (isPostgres) {
+    const res = await pgPool.query(formatSql(sql), params);
+    return res.rows;
+  }
+  return sqliteDb.prepare(sql).all(...params);
+}
+
+export async function queryOne(sql, params = []) {
+  if (isPostgres) {
+    const res = await pgPool.query(formatSql(sql), params);
+    return res.rows[0];
+  }
+  return sqliteDb.prepare(sql).get(...params);
+}
+
+export async function execute(sql, params = []) {
+  if (isPostgres) {
+    const res = await pgPool.query(formatSql(sql), params);
+    return { changes: res.rowCount || 0 };
+  }
+  const info = sqliteDb.prepare(sql).run(...params);
+  return { changes: info.changes, lastInsertRowid: info.lastInsertRowid };
+}
+
+export async function initDatabase() {
+  const autoIncId = isPostgres ? 'SERIAL PRIMARY KEY' : 'INTEGER PRIMARY KEY AUTOINCREMENT';
+  const nowDefault = isPostgres ? 'NOW()' : "(datetime('now'))";
+  const dateDefault = isPostgres ? 'CURRENT_DATE' : "(date('now'))";
+
+  const schemaStatements = [
+    `CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT UNIQUE NOT NULL,
+      password_hash TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT 'MEMBER',
+      department TEXT NOT NULL DEFAULT 'TECH',
+      performance_rate INTEGER NOT NULL DEFAULT 0,
+      score INTEGER NOT NULL DEFAULT 0,
+      avatar TEXT NOT NULL DEFAULT 'U',
+      avatar_bg TEXT NOT NULL DEFAULT 'bg-indigo-600',
+      active_status INTEGER NOT NULL DEFAULT 1,
+      allowed_google_email TEXT DEFAULT '',
+      google_sub TEXT DEFAULT '',
+      login_enabled INTEGER NOT NULL DEFAULT 1,
+      permissions_json TEXT DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS tasks (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL,
+      title TEXT NOT NULL,
+      assignee TEXT NOT NULL,
+      assignee_id TEXT,
+      column_name TEXT NOT NULL DEFAULT 'PENDING',
+      priority TEXT NOT NULL DEFAULT 'MEDIUM',
+      category TEXT NOT NULL DEFAULT 'GENERAL',
+      platform TEXT NOT NULL DEFAULT 'INSTAGRAM',
+      type TEXT NOT NULL DEFAULT 'REEL',
+      scheduled_date TEXT DEFAULT '',
+      scheduled_time TEXT DEFAULT 'TBA',
+      start_date TEXT DEFAULT '',
+      end_date TEXT DEFAULT '',
+      edit_status TEXT DEFAULT 'IN QUEUE',
+      review_status TEXT DEFAULT 'PENDING',
+      status_badge TEXT DEFAULT 'PENDING',
+      raw_asset_url TEXT DEFAULT '',
+      final_output_url TEXT DEFAULT '',
+      admin_notes TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT ${nowDefault},
+      updated_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS task_chats (
+      id ${autoIncId},
+      task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE,
+      sender TEXT NOT NULL,
+      sender_id TEXT,
+      text TEXT NOT NULL,
+      time TEXT NOT NULL,
+      created_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS posts (
+      id TEXT PRIMARY KEY,
+      date TEXT NOT NULL,
+      day_label TEXT NOT NULL,
+      badge TEXT NOT NULL DEFAULT 'JUNE-26',
+      company TEXT NOT NULL,
+      content_id TEXT NOT NULL,
+      title TEXT NOT NULL,
+      time TEXT NOT NULL,
+      type TEXT NOT NULL,
+      assigned_to TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'SCHEDULED',
+      live_link TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS time_off (
+      id TEXT PRIMARY KEY,
+      user_name TEXT NOT NULL,
+      user_id TEXT,
+      from_date TEXT NOT NULL,
+      to_date TEXT NOT NULL,
+      days INTEGER NOT NULL DEFAULT 1,
+      reason TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      reviewed_by TEXT,
+      reviewed_at TEXT,
+      created_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS reels (
+      id TEXT PRIMARY KEY,
+      idx INTEGER NOT NULL DEFAULT 1,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL,
+      featured INTEGER NOT NULL DEFAULT 0,
+      video_link TEXT DEFAULT '',
+      description TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS clients (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      type TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'IN PREP',
+      execution_level INTEGER NOT NULL DEFAULT 0,
+      est_completion TEXT DEFAULT 'EST. TBD',
+      budget TEXT DEFAULT '$0',
+      lead TEXT DEFAULT '',
+      due TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT ${nowDefault},
+      updated_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS attendance (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      user_id TEXT,
+      department TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'ABSENT',
+      check_in TEXT DEFAULT '-',
+      check_out TEXT DEFAULT '-',
+      notes TEXT DEFAULT '',
+      date TEXT NOT NULL DEFAULT ${dateDefault},
+      updated_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS audit_logs (
+      id ${autoIncId},
+      actor_id TEXT,
+      actor_name TEXT NOT NULL,
+      actor_role TEXT NOT NULL,
+      action TEXT NOT NULL,
+      entity_type TEXT NOT NULL,
+      entity_id TEXT,
+      details TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS calendar_events (
+      id TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      note TEXT DEFAULT '',
+      event_date TEXT NOT NULL,
+      event_time TEXT DEFAULT '10:00 AM',
+      category TEXT NOT NULL DEFAULT 'MEETING',
+      created_by TEXT DEFAULT 'Admin',
+      created_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    `CREATE TABLE IF NOT EXISTS ad_campaigns (
+      id TEXT PRIMARY KEY,
+      client_name TEXT NOT NULL,
+      platform TEXT NOT NULL,
+      campaign_name TEXT NOT NULL,
+      objective TEXT DEFAULT 'Brand Promotion',
+      start_date TEXT NOT NULL,
+      end_date TEXT DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'ACTIVE',
+      spend REAL NOT NULL DEFAULT 0,
+      daily_budget REAL NOT NULL DEFAULT 0,
+      impressions INTEGER NOT NULL DEFAULT 0,
+      reach INTEGER NOT NULL DEFAULT 0,
+      clicks INTEGER NOT NULL DEFAULT 0,
+      conversions INTEGER NOT NULL DEFAULT 0,
+      ctr REAL NOT NULL DEFAULT 0,
+      cpc REAL NOT NULL DEFAULT 0,
+      cost_per_conv REAL NOT NULL DEFAULT 0,
+      notes TEXT DEFAULT '',
+      created_at TEXT NOT NULL DEFAULT ${nowDefault},
+      updated_at TEXT NOT NULL DEFAULT ${nowDefault}
+    )`,
+    // Production indexes for company-scale query speed
+    `CREATE INDEX IF NOT EXISTS idx_tasks_column ON tasks(column_name)`,
+    `CREATE INDEX IF NOT EXISTS idx_tasks_assignee ON tasks(assignee_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_task_chats_task ON task_chats(task_id)`,
+    `CREATE INDEX IF NOT EXISTS idx_attendance_date ON attendance(date)`,
+    `CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(id DESC)`,
+    `CREATE INDEX IF NOT EXISTS idx_calendar_events_date ON calendar_events(event_date)`,
+    `CREATE INDEX IF NOT EXISTS idx_ad_campaigns_start ON ad_campaigns(start_date)`,
+    `CREATE INDEX IF NOT EXISTS idx_ad_campaigns_client ON ad_campaigns(client_name)`,
+    `CREATE TABLE IF NOT EXISTS ad_daily_logs (
+      id TEXT PRIMARY KEY,
+      campaign_name TEXT NOT NULL,
+      date TEXT NOT NULL,
+      day TEXT DEFAULT '',
+      spend REAL NOT NULL DEFAULT 0,
+      impressions INTEGER NOT NULL DEFAULT 0,
+      reach INTEGER NOT NULL DEFAULT 0,
+      clicks INTEGER NOT NULL DEFAULT 0,
+      ctr REAL NOT NULL DEFAULT 0,
+      conversions INTEGER NOT NULL DEFAULT 0,
+      conv_rate REAL NOT NULL DEFAULT 0,
+      cost_per_conv REAL NOT NULL DEFAULT 0,
+      avg_cpc REAL NOT NULL DEFAULT 0,
+      peak_hours TEXT DEFAULT '',
+      logins INTEGER NOT NULL DEFAULT 0,
+      downloads INTEGER NOT NULL DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS ad_funnel_rows (
+      id TEXT PRIMARY KEY,
+      stage TEXT NOT NULL,
+      event_name TEXT NOT NULL,
+      event_count INTEGER NOT NULL DEFAULT 0,
+      conv_rate_views REAL NOT NULL DEFAULT 0,
+      step_rate REAL NOT NULL DEFAULT 0
+    )`,
+    `CREATE TABLE IF NOT EXISTS app_acquisition_logs (
+      id TEXT PRIMARY KEY,
+      date TEXT NOT NULL,
+      all_devices INTEGER NOT NULL DEFAULT 0,
+      india INTEGER NOT NULL DEFAULT 0,
+      nepal INTEGER NOT NULL DEFAULT 0,
+      notes TEXT DEFAULT '',
+      login_count INTEGER NOT NULL DEFAULT 0
+    )`
+  ];
+
+  for (const stmt of schemaStatements) {
+    if (isPostgres) {
+      await pgPool.query(stmt);
+    } else {
+      sqliteDb.exec(stmt);
+    }
+  }
+
+  // Safe migrations for existing databases (add start_date / end_date to tasks, Google Auth & RBAC to users)
+  const migrations = [
+    `ALTER TABLE tasks ADD COLUMN start_date TEXT DEFAULT ''`,
+    `ALTER TABLE tasks ADD COLUMN end_date TEXT DEFAULT ''`,
+    `ALTER TABLE users ADD COLUMN allowed_google_email TEXT DEFAULT ''`,
+    `ALTER TABLE users ADD COLUMN google_sub TEXT DEFAULT ''`,
+    `ALTER TABLE users ADD COLUMN login_enabled INTEGER NOT NULL DEFAULT 1`,
+    `ALTER TABLE users ADD COLUMN permissions_json TEXT DEFAULT '[]'`
+  ];
+  for (const m of migrations) {
+    try {
+      if (isPostgres) {
+        await pgPool.query(m.replace('ADD COLUMN ', 'ADD COLUMN IF NOT EXISTS '));
+      } else {
+        sqliteDb.exec(m);
+      }
+    } catch {
+      // Column already exists
+    }
+  }
+
+  await seedDatabaseIfEmpty();
+  await backfillUserPermissions();
+  await seedCalendarEventsIfEmpty();
+  await seedAdCampaignsIfEmpty();
+  await seedAdWorkbookIfEmpty();
+}
+
+async function backfillUserPermissions() {
+  const users = await queryAll('SELECT id, email, role, permissions_json, allowed_google_email FROM users');
+  for (const u of users) {
+    const normalizedRole = u.role === 'MANAGER' ? 'EMPLOYEE' : u.role === 'MEMBER' ? 'INTERN' : u.role;
+    let perms = [];
+    try { perms = JSON.parse(u.permissions_json || '[]'); } catch { perms = []; }
+    if (!Array.isArray(perms) || perms.length === 0 || u.role !== normalizedRole || !u.allowed_google_email) {
+      const targetPerms = perms.length > 0 ? perms : (ROLE_PRESETS[normalizedRole] || ROLE_PRESETS.INTERN);
+      await execute(
+        `UPDATE users SET role = ?, permissions_json = ?, allowed_google_email = ? WHERE id = ?`,
+        [
+          normalizedRole,
+          JSON.stringify(targetPerms),
+          (u.allowed_google_email || u.email || '').toLowerCase(),
+          u.id
+        ]
+      );
+    }
+  }
+}
+
+async function seedDatabaseIfEmpty() {
+  const row = await queryOne('SELECT COUNT(*) as count FROM users');
+  if (Number(row?.count || 0) > 0) return;
+
+  const adminEmail = process.env.ADMIN_EMAIL || 'admin@synchronous.com';
+  const adminPassword = process.env.ADMIN_PASSWORD || 'admin123';
+  const defaultMemberPassword = process.env.DEFAULT_MEMBER_PASSWORD || 'member123';
+
+  const adminPassHash = bcrypt.hashSync(adminPassword, 10);
+  const defaultPassHash = bcrypt.hashSync(defaultMemberPassword, 10);
+
+  await execute(
+    `INSERT INTO users (id, name, email, password_hash, role, department, performance_rate, score, avatar, avatar_bg, allowed_google_email, login_enabled, permissions_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+    ['admin-1', 'Admin (Boss)', adminEmail, adminPassHash, 'ADMIN', 'EXECUTIVE', 100, 100, 'A', 'bg-zinc-900', adminEmail.toLowerCase(), JSON.stringify(ALL_PERMISSIONS)]
+  );
+
+  for (const m of initialMembers) {
+    const role = ['Shash', 'Vaasu', 'Kanan', 'Komal'].includes(m.name) ? 'EMPLOYEE' : 'INTERN';
+    const perms = ROLE_PRESETS[role] || ROLE_PRESETS.INTERN;
+    await execute(
+      `INSERT INTO users (id, name, email, password_hash, role, department, performance_rate, score, avatar, avatar_bg, allowed_google_email, login_enabled, permissions_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`,
+      [m.id, m.name, m.email, defaultPassHash, role, m.department, m.performanceRate, m.score, m.avatar, m.avatarBg, m.email.toLowerCase(), JSON.stringify(perms)]
+    );
+  }
+
+  for (const t of initialTasks) {
+    await execute(
+      `INSERT INTO tasks (
+        id, code, title, assignee, column_name, priority, category, platform, type,
+        scheduled_date, scheduled_time, edit_status, review_status, status_badge,
+        raw_asset_url, final_output_url, admin_notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        t.id, t.code, t.title, t.assignee, t.column, t.priority, t.category, t.platform, t.type,
+        t.scheduledDate, t.scheduledTime, t.editStatus, t.reviewStatus, t.statusBadge,
+        t.rawAssetUrl || '', t.finalOutputUrl || '', t.adminNotes || ''
+      ]
+    );
+    for (const c of t.chats || []) {
+      await execute(
+        `INSERT INTO task_chats (task_id, sender, text, time) VALUES (?, ?, ?, ?)`,
+        [t.id, c.sender, c.text, c.time]
+      );
+    }
+  }
+
+  for (const p of initialPosts) {
+    await execute(
+      `INSERT INTO posts (id, date, day_label, badge, company, content_id, title, time, type, assigned_to, status, live_link)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [p.id, p.date, p.dayLabel, p.badge, p.company, p.contentId, p.title, p.time, p.type, p.assignedTo, p.status, p.liveLink || '']
+    );
+  }
+
+  for (const to of initialTimeOff) {
+    await execute(
+      `INSERT INTO time_off (id, user_name, from_date, to_date, days, reason, status)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [to.id, to.user, to.from, to.to, to.days, to.reason, to.status]
+    );
+  }
+
+  for (const r of initialReels) {
+    await execute(
+      `INSERT INTO reels (id, idx, title, category, featured, video_link, description)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [r.id, r.index, r.title, r.category, r.featured ? 1 : 0, r.videoLink || '', r.description || '']
+    );
+  }
+
+  for (const c of initialClients) {
+    await execute(
+      `INSERT INTO clients (id, name, type, status, execution_level, est_completion, budget, lead, due)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [c.id, c.name, c.type, c.status, c.executionLevel, c.estCompletion, c.budget, c.lead, c.due || '']
+    );
+  }
+
+  for (const a of initialAttendance) {
+    await execute(
+      `INSERT INTO attendance (id, name, department, status, check_in, notes)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [a.id, a.name, a.department, a.status, a.checkIn || '-', a.notes || '']
+    );
+  }
+
+  await logAudit({
+    actor: { id: 'admin-1', name: 'Admin (Boss)', role: 'ADMIN' },
+    action: 'SYSTEM_INIT',
+    entityType: 'SYSTEM',
+    entityId: dbType,
+    details: `Initialized Synchronous Operations database (${dbType}) with seed data`
+  });
+}
+
+async function seedCalendarEventsIfEmpty() {
+  const row = await queryOne('SELECT COUNT(*) as count FROM calendar_events');
+  if (Number(row?.count || 0) > 0) return;
+
+  const today = new Date();
+  const fmt = (d) => d.toISOString().slice(0, 10);
+  const todayStr = fmt(today);
+  const tomorrow = new Date(today);
+  tomorrow.setDate(today.getDate() + 1);
+  const tomorrowStr = fmt(tomorrow);
+
+  await execute(
+    `INSERT INTO calendar_events (id, title, note, event_date, event_time, category, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      'ev-1',
+      'Weekly Operations & Brand Sync Standup',
+      'Reviewed active deliverables across Intelexa AI, BoxFox, and Bworth. Aligned on Q4 reel production timelines and intern task distribution.',
+      todayStr,
+      '11:00 AM',
+      'MEETING',
+      'Admin (Boss)'
+    ]
+  );
+
+  await execute(
+    `INSERT INTO calendar_events (id, title, note, event_date, event_time, category, created_by)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      'ev-2',
+      'Client Shoot & Creative Review',
+      'Studio shoot walkthrough for upcoming social media reels and packaging 3D render sign-off.',
+      tomorrowStr,
+      '03:30 PM',
+      'SHOOT',
+      'Shash'
+    ]
+  );
+}
+
+async function seedAdCampaignsIfEmpty() {
+  const row = await queryOne('SELECT COUNT(*) as count FROM ad_campaigns');
+  if (Number(row?.count || 0) > 0) return;
+
+  for (const c of initialAdCampaigns) {
+    await execute(
+      `INSERT INTO ad_campaigns (
+        id, client_name, platform, campaign_name, objective, start_date, end_date,
+        status, spend, daily_budget, impressions, reach, clicks, conversions,
+        ctr, cpc, cost_per_conv, notes
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        c.id, c.clientName, c.platform, c.campaignName, c.objective,
+        c.startDate, c.endDate || '', c.status,
+        c.spend || 0, c.dailyBudget || 0, c.impressions || 0, c.reach || 0,
+        c.clicks || 0, c.conversions || 0, c.ctr || 0, c.cpc || 0, c.costPerConv || 0,
+        c.notes || ''
+      ]
+    );
+  }
+}
+
+async function seedAdWorkbookIfEmpty() {
+  const dailyCount = await queryOne('SELECT COUNT(*) as count FROM ad_daily_logs');
+  if (Number(dailyCount?.count || 0) === 0) {
+    for (const d of initialDailyTrackers) {
+      await execute(
+        `INSERT INTO ad_daily_logs (
+          id, campaign_name, date, day, spend, impressions, reach, clicks, ctr,
+          conversions, conv_rate, cost_per_conv, avg_cpc, peak_hours, logins, downloads
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          d.id, d.campaignName, d.date, d.day || '', d.spend || 0, d.impressions || 0,
+          d.reach || 0, d.clicks || 0, d.ctr || 0, d.conversions || 0, d.convRate || 0,
+          d.costPerConv || 0, d.avgCpc || 0, d.peakHours || '', d.logins || 0, d.downloads || 0
+        ]
+      );
+    }
+  }
+
+  const funnelCount = await queryOne('SELECT COUNT(*) as count FROM ad_funnel_rows');
+  if (Number(funnelCount?.count || 0) === 0) {
+    for (const f of initialSeemeeFunnel) {
+      await execute(
+        `INSERT INTO ad_funnel_rows (id, stage, event_name, event_count, conv_rate_views, step_rate)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [f.id, f.stage, f.eventName, f.eventCount || 0, f.convRateViews || 0, f.stepRate || 0]
+      );
+    }
+  }
+
+  const acqCount = await queryOne('SELECT COUNT(*) as count FROM app_acquisition_logs');
+  if (Number(acqCount?.count || 0) === 0) {
+    for (const a of initialAppAcquisition) {
+      await execute(
+        `INSERT INTO app_acquisition_logs (id, date, all_devices, india, nepal, notes, login_count)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [a.id, a.date, a.allDevices || 0, a.india || 0, a.nepal || 0, a.notes || '', a.loginCount || 0]
+      );
+    }
+  }
+}
+
+export async function logAudit({ actor, action, entityType, entityId = '', details = '' }) {
+  try {
+    await execute(
+      `INSERT INTO audit_logs (actor_id, actor_name, actor_role, action, entity_type, entity_id, details)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [
+        actor?.id || 'system',
+        actor?.name || 'System',
+        actor?.role || 'SYSTEM',
+        action,
+        entityType,
+        String(entityId),
+        details
+      ]
+    );
+  } catch (err) {
+    console.error('Failed to write audit log:', err);
+  }
+}

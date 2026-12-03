@@ -1,0 +1,98 @@
+const TOKEN_KEY = 'syn_auth_token';
+
+export function getToken() {
+  return localStorage.getItem(TOKEN_KEY);
+}
+
+export function setToken(token) {
+  if (token) localStorage.setItem(TOKEN_KEY, token);
+  else localStorage.removeItem(TOKEN_KEY);
+}
+
+async function request(path, options = {}) {
+  const token = getToken();
+  const headers = {
+    'Content-Type': 'application/json',
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    ...(options.headers || {})
+  };
+
+  const res = await fetch(path, { ...options, headers });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(data.error || `Request failed (${res.status})`);
+  }
+  return data;
+}
+
+export const api = {
+  // Auth
+  getAuthConfig: () => request('/api/auth/config'),
+  login: (email, password, expectedRole) => request('/api/auth/login', { method: 'POST', body: JSON.stringify({ email, password, expectedRole }) }),
+  googleLogin: (credential, expectedRole) => request('/api/auth/google', { method: 'POST', body: JSON.stringify({ credential, expectedRole }) }),
+  quickSwitch: (userId) => request('/api/auth/quick-switch', { method: 'POST', body: JSON.stringify({ userId }) }),
+  getAccounts: () => request('/api/auth/accounts'),
+  me: () => request('/api/auth/me'),
+
+  // Admin Access Control & Google Allowlist
+  getAdminUsers: () => request('/api/admin/users'),
+  createAdminUser: (payload) => request('/api/admin/users', { method: 'POST', body: JSON.stringify(payload) }),
+  updateUserAccess: (id, payload) => request(`/api/admin/users/${id}/access`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteAdminUser: (id) => request(`/api/admin/users/${id}`, { method: 'DELETE' }),
+
+  // Bootstrap
+  bootstrap: () => request('/api/dashboard/bootstrap'),
+
+  // Members
+  addMember: (payload) => request('/api/members', { method: 'POST', body: JSON.stringify(payload) }),
+  deleteMember: (id) => request(`/api/members/${id}`, { method: 'DELETE' }),
+
+  // Tasks
+  createTask: (payload) => request('/api/tasks', { method: 'POST', body: JSON.stringify(payload) }),
+  updateTask: (id, payload) => request(`/api/tasks/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  updateTaskColumn: (id, column) => request(`/api/tasks/${id}/column`, { method: 'PATCH', body: JSON.stringify({ column }) }),
+  deleteTask: (id) => request(`/api/tasks/${id}`, { method: 'DELETE' }),
+  addTaskChat: (id, payload) => request(`/api/tasks/${id}/chats`, { method: 'POST', body: JSON.stringify(payload) }),
+
+  // Posts
+  addPost: (payload) => request('/api/posts', { method: 'POST', body: JSON.stringify(payload) }),
+
+  // Time Off
+  addLeaveRequest: (payload) => request('/api/timeoff', { method: 'POST', body: JSON.stringify(payload) }),
+  updateTimeOffStatus: (id, status) => request(`/api/timeoff/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+
+  // Reels
+  addReel: (payload) => request('/api/reels', { method: 'POST', body: JSON.stringify(payload) }),
+  deleteReel: (id) => request(`/api/reels/${id}`, { method: 'DELETE' }),
+
+  // Clients / Brand Sync
+  addProject: (payload) => request('/api/clients', { method: 'POST', body: JSON.stringify(payload) }),
+  increaseProjectProgress: (id, delta = 10) => request(`/api/clients/${id}/progress`, { method: 'POST', body: JSON.stringify({ delta }) }),
+  deliverProject: (id) => request(`/api/clients/${id}/deliver`, { method: 'POST' }),
+
+  // Attendance
+  toggleAttendance: (id, status) => request(`/api/attendance/${id}/status`, { method: 'PATCH', body: JSON.stringify({ status }) }),
+
+  // Calendar Events
+  addCalendarEvent: (payload) => request('/api/calendar-events', { method: 'POST', body: JSON.stringify(payload) }),
+  updateCalendarEvent: (id, payload) => request(`/api/calendar-events/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteCalendarEvent: (id) => request(`/api/calendar-events/${id}`, { method: 'DELETE' }),
+
+  // Ad Campaigns
+  addAdCampaign: (payload) => request('/api/ad-campaigns', { method: 'POST', body: JSON.stringify(payload) }),
+  updateAdCampaign: (id, payload) => request(`/api/ad-campaigns/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteAdCampaign: (id) => request(`/api/ad-campaigns/${id}`, { method: 'DELETE' }),
+
+  // Ad Workbook Sheets (Daily Trackers, Funnel, App Acquisition)
+  addDailyLog: (payload) => request('/api/ad-daily-logs', { method: 'POST', body: JSON.stringify(payload) }),
+  updateDailyLog: (id, payload) => request(`/api/ad-daily-logs/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteDailyLog: (id) => request(`/api/ad-daily-logs/${id}`, { method: 'DELETE' }),
+  updateFunnelRow: (id, payload) => request(`/api/ad-funnel/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  addAcquisitionRow: (payload) => request('/api/app-acquisition', { method: 'POST', body: JSON.stringify(payload) }),
+  updateAcquisitionRow: (id, payload) => request(`/api/app-acquisition/${id}`, { method: 'PATCH', body: JSON.stringify(payload) }),
+  deleteAcquisitionRow: (id) => request(`/api/app-acquisition/${id}`, { method: 'DELETE' }),
+
+  // Audit & Analytics
+  getAuditLogs: (limit = 50) => request(`/api/audit-logs?limit=${limit}`),
+  getAnalytics: () => request('/api/analytics/overview')
+};

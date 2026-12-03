@@ -5,3 +5,5 @@ ui_frames
 *.mp4
 *.log
 .DS_Store
+server/data/*.db*
+.env

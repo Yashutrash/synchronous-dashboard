@@ -1,0 +1,704 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import {
+  Calendar as CalendarIcon,
+  Clock,
+  Plus,
+  ChevronLeft,
+  ChevronRight,
+  Edit3,
+  Trash2,
+  CheckSquare,
+  Film,
+  Briefcase,
+  Coffee,
+  Sparkles,
+  Filter
+} from 'lucide-react';
+
+// Normalize various date strings (YYYY-MM-DD, DD-MM-YYYY, M/D/YYYY, "18 Aug 2026") to YYYY-MM-DD
+function normalizeToIso(raw) {
+  if (!raw || typeof raw !== 'string') return null;
+  const s = raw.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+
+  // DD-MM-YYYY
+  const dmy = s.match(/^(\d{1,2})-(\d{1,2})-(\d{4})$/);
+  if (dmy) {
+    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`;
+  }
+
+  // M/D/YYYY or MM/DD/YYYY
+  const mdy = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (mdy) {
+    return `${mdy[3]}-${mdy[1].padStart(2, '0')}-${mdy[2].padStart(2, '0')}`;
+  }
+
+  // Natural date like "18 Aug 2026"
+  const parsed = new Date(s);
+  if (!Number.isNaN(parsed.getTime())) {
+    const y = parsed.getFullYear();
+    const m = String(parsed.getMonth() + 1).padStart(2, '0');
+    const d = String(parsed.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }
+
+  return null;
+}
+
+export default function CalendarEventsView({
+  mode = 'calendar', // 'calendar' | 'events'
+  theme = 'fluenta', // 'fluenta' | 'ember'
+  isDark = true,
+  searchQuery = '',
+  calendarEvents = [],
+  tasks = [],
+  posts = [],
+  timeOffList = [],
+  clients = [],
+  adCampaigns = [],
+  onOpenEventModal,
+  onDeleteEvent,
+  onOpenTaskModal,
+  onOpenCampaignModal
+}) {
+  const isEmber = theme === 'ember';
+  const darkSurface = isEmber || isDark;
+
+  // Real live clock & real present date
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const todayIso = useMemo(() => {
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, '0');
+    const d = String(now.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+  }, [now]);
+
+  const [viewYear, setViewYear] = useState(() => new Date().getFullYear());
+  const [viewMonth, setViewMonth] = useState(() => new Date().getMonth());
+  const [selectedDate, setSelectedDate] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
+  const [calFilter, setCalFilter] = useState('ALL'); // ALL | EVENTS | TASKS | POSTS | TIME OFF | PROJECTS
+  const [eventCatFilter, setEventCatFilter] = useState('ALL');
+
+  // Build unified calendar items
+  const allItems = useMemo(() => {
+    const items = [];
+
+    // 1. Company Events
+    for (const ev of calendarEvents) {
+      const iso = normalizeToIso(ev.eventDate);
+      if (!iso) continue;
+      items.push({
+        id: `ev_${ev.id}`,
+        rawId: ev.id,
+        kind: 'EVENTS',
+        date: iso,
+        title: ev.title,
+        subtitle: `${ev.eventTime || '10:00 AM'} • ${ev.category}`,
+        note: ev.note,
+        meta: `Created by ${ev.createdBy || 'Admin'}`,
+        badge: ev.category || 'EVENT',
+        color: isEmber ? 'bg-purple-500/20 text-purple-300 border-purple-500/30' : 'bg-purple-100 text-purple-700 dark:bg-purple-500/20 dark:text-purple-300 border-purple-400/30',
+        dot: 'bg-purple-500',
+        raw: ev
+      });
+    }
+
+    // 2. Tasks (Start Date & End Date)
+    for (const t of tasks) {
+      const startIso = normalizeToIso(t.startDate);
+      const endIso = normalizeToIso(t.endDate || t.scheduledDate);
+
+      if (startIso && startIso !== endIso) {
+        items.push({
+          id: `task_start_${t.id}`,
+          kind: 'TASKS',
+          date: startIso,
+          title: `▶ Start: ${t.title}`,
+          subtitle: `${t.code} • ${t.assignee}`,
+          note: `Start: ${startIso} → End: ${endIso || 'TBD'} • ${t.adminNotes || ''}`,
+          badge: 'TASK START',
+          color: isEmber ? 'bg-sky-500/20 text-sky-300 border-sky-500/30' : 'bg-sky-100 text-sky-700 dark:bg-sky-500/20 dark:text-sky-300 border-sky-400/30',
+          dot: 'bg-sky-400',
+          raw: t
+        });
+      }
+
+      if (endIso) {
+        items.push({
+          id: `task_end_${t.id}`,
+          kind: 'TASKS',
+          date: endIso,
+          title: `${startIso && startIso !== endIso ? '■ Due: ' : ''}${t.title}`,
+          subtitle: `${t.code} • ${t.assignee} • ${t.scheduledTime || 'TBA'}`,
+          note: `${startIso ? `Start: ${startIso} → End: ${endIso}` : `Scheduled: ${endIso}`} • Status: ${t.column}`,
+          badge: t.column === 'COMPLETED' ? 'DONE' : 'TASK DUE',
+          color: t.column === 'COMPLETED'
+            ? (isEmber ? 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30' : 'bg-emerald-100 text-emerald-700 dark:bg-emerald-500/20 dark:text-emerald-300 border-emerald-400/30')
+            : (isEmber ? 'bg-amber-500/20 text-amber-300 border-amber-500/30' : 'bg-amber-100 text-amber-700 dark:bg-amber-500/20 dark:text-amber-300 border-amber-400/30'),
+          dot: t.column === 'COMPLETED' ? 'bg-emerald-400' : 'bg-amber-400',
+          raw: t
+        });
+      }
+    }
+
+    // 3. Scheduled Posts (Post Tracker)
+    for (const p of posts) {
+      const iso = normalizeToIso(p.date);
+      if (!iso) continue;
+      items.push({
+        id: `post_${p.id}`,
+        kind: 'POSTS',
+        date: iso,
+        title: `${p.company}: ${p.title}`,
+        subtitle: `${p.contentId} • ${p.time} • ${p.assignedTo}`,
+        note: `Platform Type: ${p.type} • Status: ${p.status}`,
+        badge: 'POST',
+        color: isEmber ? 'bg-[#ff5722]/20 text-orange-300 border-[#ff5722]/30' : 'bg-orange-100 text-orange-700 dark:bg-orange-500/20 dark:text-orange-300 border-orange-400/30',
+        dot: 'bg-orange-500',
+        raw: p
+      });
+    }
+
+    // 4. Time Off Requests
+    for (const to of timeOffList) {
+      const iso = normalizeToIso(to.from);
+      if (!iso) continue;
+      items.push({
+        id: `to_${to.id}`,
+        kind: 'TIME OFF',
+        date: iso,
+        title: `${to.user} Leave (${to.days}d)`,
+        subtitle: `${to.from} – ${to.to} • ${to.status}`,
+        note: to.reason,
+        badge: to.status,
+        color: isEmber ? 'bg-rose-500/20 text-rose-300 border-rose-500/30' : 'bg-rose-100 text-rose-700 dark:bg-rose-500/20 dark:text-rose-300 border-rose-400/30',
+        dot: 'bg-rose-500',
+        raw: to
+      });
+    }
+
+    // 5. Brand Sync Project Deadlines
+    for (const c of clients) {
+      const iso = normalizeToIso(c.due || c.estCompletion);
+      if (!iso) continue;
+      items.push({
+        id: `proj_${c.id}`,
+        kind: 'PROJECTS',
+        date: iso,
+        title: `Project Due: ${c.name}`,
+        subtitle: `Lead: ${c.lead} • ${c.executionLevel}% • ${c.budget}`,
+        note: `${c.type} • Status: ${c.status}`,
+        badge: 'DEADLINE',
+        color: isEmber ? 'bg-indigo-500/20 text-indigo-300 border-indigo-500/30' : 'bg-indigo-100 text-indigo-700 dark:bg-indigo-500/20 dark:text-indigo-300 border-indigo-400/30',
+        dot: 'bg-indigo-500',
+        raw: c
+      });
+    }
+
+    // 6. Ad Campaigns (Meta & Google Ads Start/End)
+    for (const ad of adCampaigns) {
+      const startIso = normalizeToIso(ad.startDate);
+      const endIso = normalizeToIso(ad.endDate);
+
+      if (startIso) {
+        items.push({
+          id: `ad_start_${ad.id}`,
+          kind: 'ADS',
+          date: startIso,
+          title: `📣 ${ad.clientName}: ${ad.campaignName}`,
+          subtitle: `${ad.platform} • Spend ₹${Number(ad.spend || 0).toLocaleString('en-IN')} • ${ad.clicks || 0} clicks`,
+          note: `${ad.objective} • ${ad.conversions || 0} conv. • ${ad.notes || ''}`,
+          badge: `${ad.platform.toUpperCase()} AD`,
+          color: 'bg-pink-100 text-pink-700 dark:bg-pink-500/20 dark:text-pink-300 border-pink-400/30',
+          dot: 'bg-pink-500',
+          raw: ad
+        });
+      }
+
+      if (endIso && endIso !== startIso) {
+        items.push({
+          id: `ad_end_${ad.id}`,
+          kind: 'ADS',
+          date: endIso,
+          title: `🏁 End: ${ad.campaignName}`,
+          subtitle: `${ad.clientName} (${ad.platform}) • ${ad.impressions?.toLocaleString('en-IN') || 0} impr.`,
+          note: `Total Spend: ₹${Number(ad.spend || 0).toLocaleString('en-IN')} • CTR: ${ad.ctr || 0}%`,
+          badge: 'AD END',
+          color: 'bg-pink-100 text-pink-700 dark:bg-pink-500/20 dark:text-pink-300 border-pink-400/30',
+          dot: 'bg-pink-400',
+          raw: ad
+        });
+      }
+    }
+
+    return items;
+  }, [calendarEvents, tasks, posts, timeOffList, clients, adCampaigns, isEmber]);
+
+  const q = searchQuery.toLowerCase().trim();
+  const filteredItems = useMemo(() => {
+    return allItems.filter((item) => {
+      const matchesFilter = calFilter === 'ALL' || item.kind === calFilter;
+      const matchesSearch = !q ||
+        item.title.toLowerCase().includes(q) ||
+        item.subtitle.toLowerCase().includes(q) ||
+        (item.note && item.note.toLowerCase().includes(q));
+      return matchesFilter && matchesSearch;
+    });
+  }, [allItems, calFilter, q]);
+
+  // Month grid calculation
+  const monthGrid = useMemo(() => {
+    const firstDay = new Date(viewYear, viewMonth, 1);
+    const startWeekday = firstDay.getDay(); // 0=Sun
+    const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
+
+    const cells = [];
+    for (let i = 0; i < startWeekday; i++) {
+      cells.push(null);
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      cells.push({ day, iso });
+    }
+    return cells;
+  }, [viewYear, viewMonth]);
+
+  const monthName = new Date(viewYear, viewMonth, 1).toLocaleString('en-US', {
+    month: 'long',
+    year: 'numeric'
+  });
+
+  const handlePrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewYear((y) => y - 1);
+      setViewMonth(11);
+    } else {
+      setViewMonth((m) => m - 1);
+    }
+  };
+
+  const handleNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewYear((y) => y + 1);
+      setViewMonth(0);
+    } else {
+      setViewMonth((m) => m + 1);
+    }
+  };
+
+  const handleJumpToday = () => {
+    const d = new Date();
+    setViewYear(d.getFullYear());
+    setViewMonth(d.getMonth());
+    setSelectedDate(todayIso);
+  };
+
+  const selectedDayItems = filteredItems.filter((i) => i.date === selectedDate);
+
+  const cardSurface = isEmber
+    ? 'bg-[#14151b] border-white/5'
+    : darkSurface
+      ? 'bg-[#1d1c2c] border-white/5'
+      : 'bg-white border-black/5';
+
+  const pillSurface = isEmber
+    ? 'bg-[#16171d] border-white/5'
+    : darkSurface
+      ? 'bg-[#13141c] border-white/5'
+      : 'bg-white border-zinc-200';
+
+  const activePillClass = isEmber
+    ? 'bg-white text-zinc-950 font-bold'
+    : darkSurface
+      ? 'bg-white text-zinc-950 font-bold'
+      : 'bg-[#19181d] text-white font-bold';
+
+  const primaryBtnClass = isEmber
+    ? 'bg-[#ff5722] hover:bg-[#e64a19] text-white'
+    : 'bg-indigo-600 hover:bg-indigo-700 text-white';
+
+  // ===================================================
+  // EVENTS DIRECTORY VIEW
+  // ===================================================
+  if (mode === 'events') {
+    const eventCategories = ['ALL', 'MEETING', 'SHOOT', 'LAUNCH', 'DEADLINE', 'COMPANY'];
+    const filteredEvents = calendarEvents.filter((ev) => {
+      const matchesCat = eventCatFilter === 'ALL' || ev.category === eventCatFilter;
+      const matchesSearch = !q ||
+        ev.title.toLowerCase().includes(q) ||
+        ev.note.toLowerCase().includes(q) ||
+        ev.category.toLowerCase().includes(q);
+      return matchesCat && matchesSearch;
+    });
+
+    return (
+      <div className="space-y-6 animate-in fade-in-50 duration-300">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div>
+            <h1 className="text-3xl font-extrabold tracking-tight">Company Events</h1>
+            <p className="text-xs text-zinc-400 mt-1 flex items-center gap-2">
+              <Clock className="w-3.5 h-3.5 text-emerald-500" />
+              <span>
+                Live Time: {now.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })} • {now.toLocaleTimeString()}
+              </span>
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            <div className={`flex items-center p-1 rounded-full border overflow-x-auto ${pillSurface}`}>
+              {eventCategories.map((cat) => (
+                <button
+                  key={cat}
+                  onClick={() => setEventCatFilter(cat)}
+                  className={`px-3 py-1 rounded-full text-xs transition-all whitespace-nowrap ${
+                    eventCatFilter === cat ? activePillClass : 'text-zinc-400 hover:text-zinc-200'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+
+            <button
+              onClick={() => onOpenEventModal(null, todayIso)}
+              className={`px-4 py-2 rounded-full text-xs font-bold shadow-md flex items-center gap-1.5 ${primaryBtnClass}`}
+            >
+              <Plus className="w-3.5 h-3.5" />
+              <span>New Event</span>
+            </button>
+          </div>
+        </div>
+
+        {filteredEvents.length === 0 ? (
+          <div className={`p-12 rounded-3xl border text-center space-y-3 ${cardSurface}`}>
+            <Sparkles className="w-8 h-8 mx-auto text-zinc-400" />
+            <p className="text-sm font-bold">No events found</p>
+            <p className="text-xs text-zinc-400">Click "New Event" to log a meeting, shoot, or company milestone with notes.</p>
+          </div>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            {filteredEvents.map((ev) => (
+              <div key={ev.id} className={`p-6 rounded-3xl border shadow-xl flex flex-col justify-between space-y-4 ${cardSurface}`}>
+                <div>
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-400 border border-purple-500/20">
+                      {ev.category}
+                    </span>
+                    <div className="flex items-center gap-1">
+                      <button
+                        onClick={() => onOpenEventModal(ev)}
+                        className="p-1.5 rounded-xl text-zinc-400 hover:text-white hover:bg-white/10"
+                        title="Edit Event"
+                      >
+                        <Edit3 className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => onDeleteEvent(ev.id)}
+                        className="p-1.5 rounded-xl text-zinc-400 hover:text-rose-500 hover:bg-rose-500/10"
+                        title="Delete Event"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <h3 className="font-extrabold text-base leading-snug">{ev.title}</h3>
+                  <div className="flex items-center gap-3 text-[11px] text-zinc-400 mt-1.5 font-mono">
+                    <span className="flex items-center gap-1">
+                      <CalendarIcon className="w-3 h-3" />
+                      {ev.eventDate}
+                    </span>
+                    <span className="flex items-center gap-1">
+                      <Clock className="w-3 h-3" />
+                      {ev.eventTime}
+                    </span>
+                  </div>
+
+                  <div className={`mt-4 p-3.5 rounded-2xl text-xs leading-relaxed ${
+                    darkSurface ? 'bg-black/25 text-zinc-300 border border-white/5' : 'bg-zinc-50 text-zinc-700 border border-zinc-200/60'
+                  }`}>
+                    {ev.note || <span className="italic text-zinc-500">No notes added for this event.</span>}
+                  </div>
+                </div>
+
+                <div className="pt-3 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between text-[11px] text-zinc-400">
+                  <span>Logged by <strong className={darkSurface ? 'text-white' : 'text-zinc-900'}>{ev.createdBy}</strong></span>
+                  {ev.eventDate === todayIso && (
+                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-400">TODAY</span>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // ===================================================
+  // UNIFIED CALENDAR VIEW (Fluenta & Ember UI)
+  // ===================================================
+  return (
+    <div className="space-y-6 animate-in fade-in-50 duration-300">
+      {/* Header with Live Real-Time Clock & Filter Options */}
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-extrabold tracking-tight">Operations Calendar</h1>
+          <p className="text-xs text-zinc-400 mt-1 flex items-center gap-2">
+            <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>
+              {now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })} • <strong className="font-mono">{now.toLocaleTimeString()}</strong>
+            </span>
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2.5">
+          {/* Unified Filter Bar (ALL, EVENTS, TASKS, ADS, POSTS, TIME OFF, PROJECTS) */}
+          <div className={`flex items-center p-1 rounded-full border overflow-x-auto max-w-full ${pillSurface}`}>
+            {['ALL', 'EVENTS', 'TASKS', 'ADS', 'POSTS', 'TIME OFF', 'PROJECTS'].map((f) => (
+              <button
+                key={f}
+                onClick={() => setCalFilter(f)}
+                className={`px-3 py-1 rounded-full text-[11px] transition-all whitespace-nowrap ${
+                  calFilter === f ? activePillClass : 'text-zinc-400 hover:text-zinc-200'
+                }`}
+              >
+                {f === 'ALL' ? 'Everything' : f}
+              </button>
+            ))}
+          </div>
+
+          <button
+            onClick={() => onOpenEventModal(null, selectedDate)}
+            className={`px-4 py-2 rounded-full text-xs font-bold shadow-md flex items-center gap-1.5 ${primaryBtnClass}`}
+          >
+            <Plus className="w-3.5 h-3.5" />
+            <span>Add Event</span>
+          </button>
+        </div>
+      </div>
+
+      {/* Main 12-Col Grid: Month Calendar (8 cols) + Selected Day Agenda ("Up Next" style) (4 cols) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Left: Month Calendar Grid */}
+        <div className={`lg:col-span-8 p-6 rounded-3xl border shadow-xl ${cardSurface}`}>
+          <div className="flex items-center justify-between mb-5">
+            <div className="flex items-center gap-3">
+              <h2 className="text-lg font-extrabold">{monthName}</h2>
+              <button
+                onClick={handleJumpToday}
+                className={`px-3 py-1 rounded-full text-[11px] font-bold border transition-all ${
+                  darkSurface ? 'bg-white/5 border-white/10 hover:bg-white/10' : 'bg-zinc-100 border-zinc-200 hover:bg-zinc-200'
+                }`}
+              >
+                Today
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                onClick={handlePrevMonth}
+                className={`w-8 h-8 rounded-full border flex items-center justify-center ${
+                  darkSurface ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'
+                }`}
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <button
+                onClick={handleNextMonth}
+                className={`w-8 h-8 rounded-full border flex items-center justify-center ${
+                  darkSurface ? 'border-white/10 hover:bg-white/10' : 'border-zinc-200 hover:bg-zinc-100'
+                }`}
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
+          </div>
+
+          {/* Weekday Headers */}
+          <div className="grid grid-cols-7 gap-2 mb-2 text-center">
+            {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((d) => (
+              <div key={d} className="text-[10px] font-bold uppercase tracking-wider text-zinc-400 py-1">
+                {d}
+              </div>
+            ))}
+          </div>
+
+          {/* Days Grid */}
+          <div className="grid grid-cols-7 gap-2">
+            {monthGrid.map((cell, idx) => {
+              if (!cell) {
+                return <div key={`empty_${idx}`} className="min-h-[88px] rounded-2xl opacity-20" />;
+              }
+
+              const dayItems = filteredItems.filter((i) => i.date === cell.iso);
+              const isToday = cell.iso === todayIso;
+              const isSelected = cell.iso === selectedDate;
+
+              return (
+                <div
+                  key={cell.iso}
+                  onClick={() => setSelectedDate(cell.iso)}
+                  className={`min-h-[92px] p-2 rounded-2xl border cursor-pointer transition-all flex flex-col justify-between ${
+                    isSelected
+                      ? (isEmber ? 'border-[#ff5722] bg-[#ff5722]/10' : 'border-indigo-500 bg-indigo-500/10')
+                      : darkSurface
+                        ? 'border-white/5 bg-white/[0.02] hover:bg-white/[0.05]'
+                        : 'border-zinc-100 bg-zinc-50/70 hover:bg-zinc-100/80'
+                  }`}
+                >
+                  <div className="flex items-center justify-between">
+                    <span className={`w-6 h-6 rounded-full flex items-center justify-center text-xs font-bold ${
+                      isToday
+                        ? (isEmber ? 'bg-[#ff5722] text-white' : 'bg-indigo-600 text-white')
+                        : ''
+                    }`}>
+                      {cell.day}
+                    </span>
+                    {dayItems.length > 0 && (
+                      <span className="text-[9px] font-mono font-bold text-zinc-400">
+                        {dayItems.length}
+                      </span>
+                    )}
+                  </div>
+
+                  <div className="space-y-1 mt-1.5 overflow-hidden">
+                    {dayItems.slice(0, 2).map((item) => (
+                      <div
+                        key={item.id}
+                        className={`px-1.5 py-0.5 rounded-md text-[9px] font-bold truncate border ${item.color}`}
+                        title={item.title}
+                      >
+                        {item.title}
+                      </div>
+                    ))}
+                    {dayItems.length > 2 && (
+                      <div className="text-[9px] font-bold text-zinc-400 pl-1">
+                        +{dayItems.length - 2} more
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Right: Selected Day Agenda & Details Panel */}
+        <div className={`lg:col-span-4 p-6 rounded-3xl border shadow-xl flex flex-col justify-between ${cardSurface}`}>
+          <div>
+            <div className="flex items-center justify-between mb-4 pb-3 border-b border-zinc-100 dark:border-white/5">
+              <div>
+                <h2 className="text-base font-extrabold">
+                  {selectedDate === todayIso ? 'Today’s Schedule' : 'Day Agenda'}
+                </h2>
+                <p className="text-xs text-zinc-400 font-mono mt-0.5">{selectedDate}</p>
+              </div>
+              <button
+                onClick={() => onOpenEventModal(null, selectedDate)}
+                className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1 ${primaryBtnClass}`}
+              >
+                <Plus className="w-3 h-3" />
+                <span>Event</span>
+              </button>
+            </div>
+
+            {selectedDayItems.length === 0 ? (
+              <div className="py-12 text-center space-y-2">
+                <CalendarIcon className="w-8 h-8 mx-auto text-zinc-500 opacity-50" />
+                <p className="text-xs font-bold text-zinc-400">Nothing scheduled for {selectedDate}</p>
+                <p className="text-[11px] text-zinc-500">Click "+ Event" above or switch the filter to Everything.</p>
+              </div>
+            ) : (
+              <div className="space-y-3 max-h-[540px] overflow-y-auto pr-1">
+                {selectedDayItems.map((item) => (
+                  <div
+                    key={item.id}
+                    className={`p-4 rounded-2xl border transition-all space-y-2 ${
+                      darkSurface ? 'bg-black/25 border-white/5' : 'bg-zinc-50 border-zinc-200/70'
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className={`w-2 h-2 rounded-full shrink-0 ${item.dot}`} />
+                        <span className="text-xs font-extrabold truncate">{item.title}</span>
+                      </div>
+                      <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold border shrink-0 ${item.color}`}>
+                        {item.badge}
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] text-zinc-400 font-medium pl-4">
+                      {item.subtitle}
+                    </div>
+
+                    {item.note && (
+                      <div className={`ml-4 p-2.5 rounded-xl text-[11px] leading-relaxed ${
+                        darkSurface ? 'bg-white/5 text-zinc-300' : 'bg-white text-zinc-600 border border-zinc-200/60'
+                      }`}>
+                        {item.note}
+                      </div>
+                    )}
+
+                    {/* Quick Actions for Events & Tasks */}
+                    {item.kind === 'EVENTS' && (
+                      <div className="flex items-center justify-end gap-1.5 pt-1">
+                        <button
+                          onClick={() => onOpenEventModal(item.raw)}
+                          className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/10 hover:bg-white/20"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => onDeleteEvent(item.rawId)}
+                          className="px-2.5 py-1 rounded-full text-[10px] font-bold text-rose-400 hover:bg-rose-500/15"
+                        >
+                          Delete
+                        </button>
+                      </div>
+                    )}
+
+                    {item.kind === 'TASKS' && onOpenTaskModal && (
+                      <div className="flex items-center justify-end pt-1">
+                        <button
+                          onClick={() => onOpenTaskModal(item.raw)}
+                          className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-indigo-500/15 text-indigo-400 hover:bg-indigo-500/25"
+                        >
+                          Edit Task Dates
+                        </button>
+                      </div>
+                    )}
+
+                    {item.kind === 'ADS' && onOpenCampaignModal && (
+                      <div className="flex items-center justify-end pt-1">
+                        <button
+                          onClick={() => onOpenCampaignModal(item.raw)}
+                          className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-pink-500/15 text-pink-400 hover:bg-pink-500/25"
+                        >
+                          Edit Campaign
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="pt-4 mt-4 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between text-[11px] text-zinc-400">
+            <span>Showing: <strong>{calFilter === 'ALL' ? 'All Items' : calFilter}</strong></span>
+            <span>{filteredItems.length} total mapped</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
