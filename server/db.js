@@ -211,6 +211,8 @@ export async function initDatabase() {
       event_date TEXT NOT NULL,
       event_time TEXT DEFAULT '10:00 AM',
       category TEXT NOT NULL DEFAULT 'MEETING',
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      decline_reason TEXT DEFAULT '',
       created_by TEXT DEFAULT 'Admin',
       created_at TEXT NOT NULL DEFAULT ${nowDefault}
     )`,
@@ -297,7 +299,9 @@ export async function initDatabase() {
     `ALTER TABLE users ADD COLUMN allowed_google_email TEXT DEFAULT ''`,
     `ALTER TABLE users ADD COLUMN google_sub TEXT DEFAULT ''`,
     `ALTER TABLE users ADD COLUMN login_enabled INTEGER NOT NULL DEFAULT 1`,
-    `ALTER TABLE users ADD COLUMN permissions_json TEXT DEFAULT '[]'`
+    `ALTER TABLE users ADD COLUMN permissions_json TEXT DEFAULT '[]'`,
+    `ALTER TABLE calendar_events ADD COLUMN status TEXT NOT NULL DEFAULT 'PENDING'`,
+    `ALTER TABLE calendar_events ADD COLUMN decline_reason TEXT DEFAULT ''`
   ];
   for (const m of migrations) {
     try {

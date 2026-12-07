@@ -12,7 +12,10 @@ import {
   Briefcase,
   Coffee,
   Sparkles,
-  Filter
+  Filter,
+  Check,
+  XCircle,
+  RotateCcw
 } from 'lucide-react';
 
 // Normalize various date strings (YYYY-MM-DD, DD-MM-YYYY, M/D/YYYY, "18 Aug 2026") to YYYY-MM-DD
@@ -58,11 +61,36 @@ export default function CalendarEventsView({
   adCampaigns = [],
   onOpenEventModal,
   onDeleteEvent,
+  onUpdateEventStatus,
   onOpenTaskModal,
   onOpenCampaignModal
 }) {
   const isEmber = theme === 'ember';
   const darkSurface = isEmber || isDark;
+
+  const [decliningEventId, setDecliningEventId] = useState(null);
+  const [declineReasonDraft, setDeclineReasonDraft] = useState('');
+  const [declineError, setDeclineError] = useState('');
+
+  const startDecline = (ev) => {
+    setDecliningEventId(ev.id);
+    setDeclineReasonDraft(ev.declineReason || '');
+    setDeclineError('');
+  };
+
+  const submitDecline = (evId) => {
+    const reason = declineReasonDraft.trim();
+    if (!reason) {
+      setDeclineError('Please enter a reason why this event could not be done.');
+      return;
+    }
+    if (onUpdateEventStatus) {
+      onUpdateEventStatus(evId, 'DECLINED', reason);
+    }
+    setDecliningEventId(null);
+    setDeclineReasonDraft('');
+    setDeclineError('');
+  };
 
   // Real live clock & real present date
   const [now, setNow] = useState(() => new Date());
@@ -389,9 +417,21 @@ export default function CalendarEventsView({
               <div key={ev.id} className={`p-6 rounded-3xl border shadow-xl flex flex-col justify-between space-y-4 ${cardSurface}`}>
                 <div>
                   <div className="flex items-start justify-between gap-2 mb-3">
-                    <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-400 border border-purple-500/20">
-                      {ev.category}
-                    </span>
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-purple-500/15 text-purple-400 border border-purple-500/20">
+                        {ev.category}
+                      </span>
+                      {ev.status === 'COMPLETED' && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                          DONE ✓
+                        </span>
+                      )}
+                      {ev.status === 'DECLINED' && (
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-500/15 text-rose-400 border border-rose-500/25">
+                          DECLINED ✕
+                        </span>
+                      )}
+                    </div>
                     <div className="flex items-center gap-1">
                       <button
                         onClick={() => onOpenEventModal(ev)}
@@ -427,13 +467,99 @@ export default function CalendarEventsView({
                   }`}>
                     {ev.note || <span className="italic text-zinc-500">No notes added for this event.</span>}
                   </div>
+
+                  {ev.status === 'DECLINED' && ev.declineReason && (
+                    <div className="mt-3 p-3 rounded-2xl bg-rose-500/10 border border-rose-500/25 text-xs text-rose-300">
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-rose-400 block mb-0.5">
+                        Decline Reason
+                      </span>
+                      {ev.declineReason}
+                    </div>
+                  )}
+
+                  {decliningEventId === ev.id && (
+                    <div className={`mt-3 p-3 rounded-2xl border space-y-2 ${
+                      darkSurface ? 'bg-black/35 border-rose-500/30' : 'bg-rose-50/70 border-rose-200'
+                    }`}>
+                      <label className="block text-[10px] font-extrabold uppercase tracking-wider text-rose-400">
+                        Reason why it couldn&apos;t be done *
+                      </label>
+                      <textarea
+                        rows={2}
+                        autoFocus
+                        value={declineReasonDraft}
+                        onChange={(e) => { setDeclineReasonDraft(e.target.value); setDeclineError(''); }}
+                        placeholder="e.g. Client rescheduled, equipment unavailable..."
+                        className={`w-full px-3 py-2 rounded-xl border text-xs outline-none ${
+                          darkSurface ? 'bg-[#13141c] border-white/10 text-white' : 'bg-white border-zinc-200 text-zinc-900'
+                        }`}
+                      />
+                      {declineError && <p className="text-[11px] font-bold text-rose-400">{declineError}</p>}
+                      <div className="flex items-center justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => { setDecliningEventId(null); setDeclineError(''); }}
+                          className="px-2.5 py-1 rounded-full text-[11px] font-bold text-zinc-400 hover:text-white"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => submitDecline(ev.id)}
+                          className="px-3 py-1 rounded-full text-[11px] font-bold bg-rose-600 hover:bg-rose-700 text-white"
+                        >
+                          Confirm Decline
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
-                <div className="pt-3 border-t border-zinc-100 dark:border-white/5 flex items-center justify-between text-[11px] text-zinc-400">
-                  <span>Logged by <strong className={darkSurface ? 'text-white' : 'text-zinc-900'}>{ev.createdBy}</strong></span>
-                  {ev.eventDate === todayIso && (
-                    <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-400">TODAY</span>
+                <div className="pt-3 border-t border-zinc-100 dark:border-white/5 space-y-2.5">
+                  {onUpdateEventStatus && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() => { setDecliningEventId(null); onUpdateEventStatus(ev.id, 'COMPLETED'); }}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all ${
+                          ev.status === 'COMPLETED'
+                            ? 'bg-emerald-600 text-white shadow-sm'
+                            : 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/25 hover:bg-emerald-500/25'
+                        }`}
+                      >
+                        <Check className="w-3 h-3" />
+                        <span>{ev.status === 'COMPLETED' ? 'Done ✓' : 'Accept / Done'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => startDecline(ev)}
+                        className={`px-3 py-1.5 rounded-full text-[11px] font-bold flex items-center gap-1 transition-all ${
+                          ev.status === 'DECLINED'
+                            ? 'bg-rose-600 text-white shadow-sm'
+                            : 'bg-rose-500/15 text-rose-400 border border-rose-500/25 hover:bg-rose-500/25'
+                        }`}
+                      >
+                        <XCircle className="w-3 h-3" />
+                        <span>{ev.status === 'DECLINED' ? 'Edit Reason' : 'Decline'}</span>
+                      </button>
+                      {ev.status && ev.status !== 'PENDING' && (
+                        <button
+                          type="button"
+                          onClick={() => onUpdateEventStatus(ev.id, 'PENDING')}
+                          title="Reset to Pending"
+                          className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-white/10"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                        </button>
+                      )}
+                    </div>
                   )}
+                  <div className="flex items-center justify-between text-[11px] text-zinc-400">
+                    <span>Logged by <strong className={darkSurface ? 'text-white' : 'text-zinc-900'}>{ev.createdBy}</strong></span>
+                    {ev.eventDate === todayIso && (
+                      <span className="px-2 py-0.5 rounded-full text-[9px] font-bold bg-emerald-500/20 text-emerald-400">TODAY</span>
+                    )}
+                  </div>
                 </div>
               </div>
             ))}
@@ -650,19 +776,95 @@ export default function CalendarEventsView({
 
                     {/* Quick Actions for Events & Tasks */}
                     {item.kind === 'EVENTS' && (
-                      <div className="flex items-center justify-end gap-1.5 pt-1">
-                        <button
-                          onClick={() => onOpenEventModal(item.raw)}
-                          className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/10 hover:bg-white/20"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          onClick={() => onDeleteEvent(item.rawId)}
-                          className="px-2.5 py-1 rounded-full text-[10px] font-bold text-rose-400 hover:bg-rose-500/15"
-                        >
-                          Delete
-                        </button>
+                      <div className="space-y-2 pt-1">
+                        {item.raw?.status === 'COMPLETED' && (
+                          <div className="ml-4 inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/25">
+                            <Check className="w-3 h-3" /> Done
+                          </div>
+                        )}
+                        {item.raw?.status === 'DECLINED' && (
+                          <div className="ml-4 p-2 rounded-xl bg-rose-500/10 border border-rose-500/25 text-[11px] text-rose-300">
+                            <span className="font-extrabold text-rose-400">Declined: </span>
+                            {item.raw.declineReason || 'No reason provided'}
+                          </div>
+                        )}
+
+                        {decliningEventId === item.rawId && (
+                          <div className={`ml-4 p-2.5 rounded-xl border space-y-2 ${
+                            darkSurface ? 'bg-black/40 border-rose-500/30' : 'bg-rose-50 border-rose-200'
+                          }`}>
+                            <textarea
+                              rows={2}
+                              autoFocus
+                              value={declineReasonDraft}
+                              onChange={(e) => { setDeclineReasonDraft(e.target.value); setDeclineError(''); }}
+                              placeholder="Reason why it couldn't be done..."
+                              className={`w-full px-2.5 py-1.5 rounded-lg border text-[11px] outline-none ${
+                                darkSurface ? 'bg-[#13141c] border-white/10 text-white' : 'bg-white border-zinc-200 text-zinc-900'
+                              }`}
+                            />
+                            {declineError && <p className="text-[10px] font-bold text-rose-400">{declineError}</p>}
+                            <div className="flex items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => { setDecliningEventId(null); setDeclineError(''); }}
+                                className="px-2 py-0.5 rounded-full text-[10px] font-bold text-zinc-400 hover:text-white"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => submitDecline(item.rawId)}
+                                className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-600 hover:bg-rose-700 text-white"
+                              >
+                                Save Reason
+                              </button>
+                            </div>
+                          </div>
+                        )}
+
+                        <div className="flex flex-wrap items-center justify-end gap-1.5">
+                          {onUpdateEventStatus && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => { setDecliningEventId(null); onUpdateEventStatus(item.rawId, 'COMPLETED'); }}
+                                className={`px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 ${
+                                  item.raw?.status === 'COMPLETED'
+                                    ? 'bg-emerald-600 text-white'
+                                    : 'bg-emerald-500/15 text-emerald-400 hover:bg-emerald-500/25'
+                                }`}
+                              >
+                                <Check className="w-3 h-3" />
+                                <span>{item.raw?.status === 'COMPLETED' ? 'Done ✓' : 'Done'}</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => startDecline(item.raw)}
+                                className={`px-2.5 py-1 rounded-full text-[10px] font-bold flex items-center gap-1 ${
+                                  item.raw?.status === 'DECLINED'
+                                    ? 'bg-rose-600 text-white'
+                                    : 'bg-rose-500/15 text-rose-400 hover:bg-rose-500/25'
+                                }`}
+                              >
+                                <XCircle className="w-3 h-3" />
+                                <span>Decline</span>
+                              </button>
+                            </>
+                          )}
+                          <button
+                            onClick={() => onOpenEventModal(item.raw)}
+                            className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-white/10 hover:bg-white/20"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            onClick={() => onDeleteEvent(item.rawId)}
+                            className="px-2.5 py-1 rounded-full text-[10px] font-bold text-rose-400 hover:bg-rose-500/15"
+                          >
+                            Delete
+                          </button>
+                        </div>
                       </div>
                     )}
 

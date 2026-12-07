@@ -125,6 +125,8 @@ function formatCalendarEvent(e) {
     eventDate: e.event_date,
     eventTime: e.event_time || '10:00 AM',
     category: e.category || 'MEETING',
+    status: e.status || 'PENDING',
+    declineReason: e.decline_reason || '',
     createdBy: e.created_by || 'Admin',
     createdAt: e.created_at
   };
@@ -1131,19 +1133,34 @@ app.patch('/api/calendar-events/:id', requireAuth, requirePermission('manage_eve
   if (!existing) return res.status(404).json({ error: 'Event not found' });
 
   const b = req.body || {};
+  const nextStatus = b.status ?? existing.status ?? 'PENDING';
+  const nextReason = nextStatus === 'DECLINED'
+    ? String(b.declineReason ?? existing.decline_reason ?? '').trim()
+    : '';
+  if (nextStatus === 'DECLINED' && !nextReason) {
+    return res.status(400).json({ error: 'Please provide a reason why this event could not be done.' });
+  }
   await execute(
-    `UPDATE calendar_events SET title = ?, note = ?, event_date = ?, event_time = ?, category = ? WHERE id = ?`,
+    `UPDATE calendar_events SET title = ?, note = ?, event_date = ?, event_time = ?, category = ?, status = ?, decline_reason = ? WHERE id = ?`,
     [
       b.title ?? existing.title,
       b.note ?? existing.note,
       b.eventDate ?? existing.event_date,
       b.eventTime ?? existing.event_time,
       b.category ?? existing.category,
+      nextStatus,
+      nextReason,
       id
     ]
   );
 
-  await logAudit({ actor: req.user, action: 'EVENT_UPDATED', entityType: 'EVENT', entityId: id, details: `Updated event: ${b.title ?? existing.title}` });
+  await logAudit({
+    actor: req.user,
+    action: nextStatus === 'COMPLETED' ? 'EVENT_COMPLETED' : nextStatus === 'DECLINED' ? 'EVENT_DECLINED' : 'EVENT_UPDATED',
+    entityType: 'EVENT',
+    entityId: id,
+    details: nextStatus === 'DECLINED' ? `Declined (${existing.title}): ${nextReason}` : `Updated event: ${b.title ?? existing.title} [${nextStatus}]`
+  });
   broadcastEvent('data_changed', { entity: 'calendarEvents' });
 
   const updated = await queryOne('SELECT * FROM calendar_events WHERE id = ?', [id]);

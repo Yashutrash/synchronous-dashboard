@@ -33,12 +33,15 @@ import {
   LogOut,
   Shield,
   Sparkles,
-  Megaphone
+  Megaphone,
+  Palette
 } from 'lucide-react';
+import { useTheme } from '../../context/ThemeContext';
 import CalendarEventsView from '../CalendarEventsView';
 import CampaignsAdsView from '../CampaignsAdsView';
 import AccessControlView from '../AccessControlView';
 import OverviewAnalyticsWidget from './OverviewAnalyticsWidget';
+import GlassSidebar from './GlassSidebar';
 
 export default function FluentaApp({ 
   tasks, 
@@ -76,6 +79,7 @@ export default function FluentaApp({
   calendarEvents = [],
   onOpenEventModal,
   onDeleteEvent,
+  onUpdateEventStatus,
   adCampaigns = [],
   adDailyLogs = [],
   adFunnelRows = [],
@@ -100,6 +104,8 @@ export default function FluentaApp({
 
   const [showNotifications, setShowNotifications] = useState(false);
   const [showUserMenu, setShowUserMenu] = useState(false);
+  const [showThemeMenu, setShowThemeMenu] = useState(false);
+  const { themeTemplate, setThemeTemplate, themeTemplates } = useTheme();
   const [showSearchBar, setShowSearchBar] = useState(false);
   const [chartMode, setChartMode] = useState('week');
   const [auditFilter, setAuditFilter] = useState('ALL');
@@ -336,45 +342,106 @@ export default function FluentaApp({
   }, [tasks, posts, calendarEvents, chartMode]);
 
   return (
-    <div className={`p-5 sm:p-7 min-h-[860px] flex flex-col gap-5 transition-colors duration-300 ${
+    <div className={`paper-canvas p-4 sm:p-6 min-h-[860px] flex gap-5 sm:gap-6 transition-colors duration-300 ${
       isDark ? 'bg-[#100e1b] text-white' : 'bg-[#f4f5fa] text-zinc-900'
     }`}>
-      {/* =================================================== */}
-      {/* TOP HORIZONTAL HEADER BAR (Exact niggamarda.mp4)    */}
-      {/* =================================================== */}
-      <header className="flex items-center justify-between gap-4">
-        {/* Top Left Square Logo */}
-        <div className="w-11 h-11 rounded-2xl bg-zinc-900 text-white dark:bg-white dark:text-zinc-950 flex items-center justify-center font-bold text-sm shadow-md shrink-0">
-          <div className="w-5 h-5 border-2 border-current rounded-[4px] flex items-center justify-center">
-            <div className="w-2 h-2 bg-current rounded-[1px]" />
+      {/* LEFT FROSTED GLASS SIDEBAR (Expandable / Collapsible) */}
+      <GlassSidebar
+        navItems={navItems}
+        activeTab={activeTab}
+        onSelectTab={(tabId) => setActiveTab(tabId)}
+        onOpenCampaignDrilldown={(view) => navigateToTab('Campaigns / Ads', { campaignView: view })}
+        searchQuery={searchQuery}
+        setSearchQuery={setSearchQuery}
+        isDark={isDark}
+        themeTemplate={themeTemplate}
+        toggleFluentaDark={toggleFluentaDark}
+        currentUser={currentUser}
+        tasks={tasks}
+        timeOffList={timeOffList}
+        onOpenUserMenu={() => { setShowUserMenu((prev) => !prev); setShowNotifications(false); }}
+      />
+
+      {/* RIGHT MAIN WORKSPACE COLUMN */}
+      <div className="flex-1 min-w-0 flex flex-col gap-5">
+        {/* Compact Top Status & Action Bar */}
+        <header className="flex items-center justify-between gap-4">
+          <div className={`px-3.5 py-1.5 rounded-full border text-xs font-bold flex items-center gap-2 ${
+            isDark ? 'bg-white/[0.04] border-white/10 text-zinc-300' : 'bg-white border-black/5 text-zinc-700 shadow-sm'
+          }`}>
+            <span className={`w-2 h-2 rounded-full ${backendOnline ? 'bg-emerald-400 animate-pulse' : 'bg-amber-400'}`} />
+            <span className="text-zinc-400">Workspace</span>
+            <span className="opacity-40">/</span>
+            <span className={isDark ? 'text-white' : 'text-zinc-950'}>{activeTab}</span>
           </div>
-        </div>
 
-        {/* Center Segmented Capsule Navbar */}
-        <div className={`flex items-center gap-0.5 p-1 rounded-full border shadow-sm overflow-x-auto no-scrollbar min-w-0 ${
-          isDark ? 'bg-[#1d1c2a] border-white/10' : 'bg-white border-black/5'
-        }`}>
-          {navItems.map((item) => {
-            const tab = item.id;
-            const isActive = activeTab === tab;
-            return (
-              <button
-                key={tab}
-                onClick={() => setActiveTab(tab)}
-                className={`px-2.5 xl:px-3 py-1.5 rounded-full text-[11px] xl:text-xs font-bold transition-all whitespace-nowrap shrink-0 ${
-                  isActive
-                    ? (isDark ? 'bg-white text-zinc-950 shadow-md' : 'bg-[#19181d] text-white shadow-sm')
-                    : 'text-zinc-400 hover:text-zinc-700 dark:hover:text-white'
-                }`}
-              >
-                {tab}
-              </button>
-            );
-          })}
-        </div>
+          {/* Right Controls Pill (Theme Templates + Search + Bell + Profile) */}
+          <div className="relative flex items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() => { setShowThemeMenu((p) => !p); setShowNotifications(false); setShowUserMenu(false); }}
+            className={`px-3.5 py-2 rounded-full border text-xs font-bold flex items-center gap-2 shadow-sm transition-all ${
+              isDark
+                ? 'bg-[#1d1c2a] border-white/10 text-zinc-200 hover:bg-white/10'
+                : 'bg-white border-black/5 text-zinc-800 hover:bg-zinc-50'
+            }`}
+            title="Switch Theme Template"
+          >
+            <Palette className="w-3.5 h-3.5 text-indigo-400" />
+            <span className="hidden sm:inline">
+              {themeTemplates.find((t) => t.id === themeTemplate)?.name || 'Themes'}
+            </span>
+          </button>
 
-        {/* Right Controls Pill (Search + Bell + Profile) */}
-        <div className="relative flex items-center gap-2 shrink-0">
+          {showThemeMenu && (
+            <div className={`absolute right-0 top-14 w-72 rounded-3xl border shadow-2xl p-3.5 z-50 animate-in fade-in-50 zoom-in-95 ${
+              isDark ? 'bg-[#1d1c2c] border-white/10 text-white' : 'bg-white border-black/10 text-zinc-900'
+            }`}>
+              <div className="flex items-center justify-between px-1 pb-2.5 mb-2 border-b border-zinc-100 dark:border-white/10">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-zinc-400">
+                  Theme Templates
+                </span>
+                <button onClick={() => setShowThemeMenu(false)} className="text-zinc-400 hover:text-zinc-600 dark:hover:text-white">
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+              <div className="space-y-1.5">
+                {themeTemplates.map((tpl) => {
+                  const active = themeTemplate === tpl.id;
+                  return (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => { setThemeTemplate(tpl.id); setShowThemeMenu(false); }}
+                      className={`w-full p-2.5 rounded-2xl border text-left flex items-center justify-between gap-2 transition-all ${
+                        active
+                          ? (isDark ? 'bg-white/10 border-indigo-400/50' : 'bg-zinc-100 border-zinc-900/20')
+                          : (isDark ? 'border-transparent hover:bg-white/5' : 'border-transparent hover:bg-zinc-50')
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-extrabold flex items-center gap-1.5">
+                          <span>{tpl.name}</span>
+                          {active && <Check className="w-3.5 h-3.5 text-emerald-500" />}
+                        </div>
+                        <div className="text-[10px] text-zinc-400 truncate">{tpl.subtitle}</div>
+                      </div>
+                      <div className="flex items-center -space-x-1 shrink-0">
+                        {tpl.swatches.map((hex) => (
+                          <span
+                            key={hex}
+                            className="w-4 h-4 rounded-full border border-black/15 dark:border-white/20 shadow-sm"
+                            style={{ backgroundColor: hex }}
+                          />
+                        ))}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
           <div className={`flex items-center gap-1 p-1 rounded-full border shadow-sm transition-all ${
             isDark ? 'bg-[#1d1c2a] border-white/10' : 'bg-white border-black/5'
           }`}>
@@ -517,63 +584,6 @@ export default function FluentaApp({
           )}
         </div>
       </header>
-
-      {/* =================================================== */}
-      {/* BODY AREA: LEFT FLOATING DOCK + MAIN VIEWPORT       */}
-      {/* =================================================== */}
-      <div className="flex-1 flex gap-6">
-        {/* LEFT FLOATING DOCK COLUMN (Exact niggamarda.mp4) */}
-        <aside className="flex flex-col items-center justify-between py-2 shrink-0">
-          {/* Navigation Pill */}
-          <nav className={`p-1.5 rounded-full flex flex-col items-center gap-1.5 border shadow-lg ${
-            isDark ? 'bg-[#1d1c2a] border-white/10' : 'bg-white border-black/5'
-          }`}>
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setActiveTab(item.id)}
-                  title={item.id}
-                  className={`w-10 h-10 rounded-full flex items-center justify-center transition-all ${
-                    isActive
-                      ? (isDark 
-                          ? 'bg-white text-zinc-950 shadow-md font-bold' 
-                          : 'bg-[#19181d] text-white shadow-md font-bold')
-                      : 'text-zinc-400 hover:text-zinc-800 dark:hover:text-white'
-                  }`}
-                >
-                  <Icon className="w-4 h-4" />
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Bottom Sun / Moon Switcher Pill */}
-          <div className={`p-1.5 rounded-full flex flex-col gap-1 items-center border shadow-lg ${
-            isDark ? 'bg-[#1d1c2a] border-white/10' : 'bg-white border-black/5'
-          }`}>
-            <button
-              onClick={() => { if (isDark) toggleFluentaDark(); }}
-              className={`w-9 h-9 rounded-full flex items-center justify-center text-xs transition-all ${
-                !isDark ? 'bg-[#19181d] text-white shadow-md' : 'text-zinc-400 hover:text-zinc-200'
-              }`}
-              title="Light Mode"
-            >
-              <Sun className="w-4 h-4" />
-            </button>
-            <button
-              onClick={() => { if (!isDark) toggleFluentaDark(); }}
-              className={`w-9 h-9 rounded-full flex items-center justify-center text-xs transition-all ${
-                isDark ? 'bg-white text-zinc-950 shadow-md' : 'text-zinc-400 hover:text-zinc-600'
-              }`}
-              title="Dark Mode"
-            >
-              <Moon className="w-4 h-4" />
-            </button>
-          </div>
-        </aside>
 
         {/* =================================================== */}
         {/* MAIN VIEW CONTENT AREA                              */}
@@ -1736,6 +1746,7 @@ export default function FluentaApp({
             adCampaigns={adCampaigns}
             onOpenEventModal={onOpenEventModal}
             onDeleteEvent={onDeleteEvent}
+            onUpdateEventStatus={onUpdateEventStatus}
             onOpenTaskModal={onOpenTaskModal}
             onOpenCampaignModal={onOpenCampaignModal}
           />

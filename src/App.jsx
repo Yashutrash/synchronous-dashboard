@@ -461,6 +461,27 @@ export default function App() {
     }
   };
 
+  const handleUpdateEventStatus = async (eventId, status, declineReason = '') => {
+    setCalendarEvents(prev =>
+      prev.map(e =>
+        e.id === eventId
+          ? { ...e, status, declineReason: status === 'DECLINED' ? declineReason : '' }
+          : e
+      )
+    );
+    if (backendOnline) {
+      try {
+        await api.updateCalendarEvent(eventId, {
+          status,
+          declineReason: status === 'DECLINED' ? declineReason : ''
+        });
+        await loadFromBackend();
+      } catch (err) {
+        console.error(err);
+      }
+    }
+  };
+
   const handleOpenCampaignModal = (campaign = null) => {
     setEditingCampaign(campaign);
     setIsCampaignModalOpen(true);
@@ -632,6 +653,7 @@ export default function App() {
     calendarEvents,
     onOpenEventModal: handleOpenEventModal,
     onDeleteEvent: handleDeleteEvent,
+    onUpdateEventStatus: handleUpdateEventStatus,
     adCampaigns,
     adDailyLogs,
     adFunnelRows,
